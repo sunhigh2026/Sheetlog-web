@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 interface BrandMarkProps {
   size?: number
   className?: string
@@ -8,6 +10,8 @@ interface BrandMarkProps {
  * warm graph-paper rounded tile with a 3-color rainbow arch (charcoal / sage / amber).
  */
 export function BrandMark({ size = 34, className = '' }: BrandMarkProps) {
+  const clipId = useId()
+
   return (
     <svg
       width={size}
@@ -18,7 +22,7 @@ export function BrandMark({ size = 34, className = '' }: BrandMarkProps) {
       aria-hidden="true"
     >
       <defs>
-        <clipPath id="sheetlog-brand-clip">
+        <clipPath id={clipId}>
           <rect x="0.75" y="0.75" width="34.5" height="34.5" rx="8.5" />
         </clipPath>
       </defs>
@@ -36,7 +40,7 @@ export function BrandMark({ size = 34, className = '' }: BrandMarkProps) {
       />
 
       {/* Subtle graph-paper grid */}
-      <g clipPath="url(#sheetlog-brand-clip)" stroke="#E6E1D4" strokeWidth="0.6">
+      <g clipPath={`url(#${clipId})`} stroke="#E6E1D4" strokeWidth="0.6">
         <path d="M6 0v36M12 0v36M18 0v36M24 0v36M30 0v36" />
         <path d="M0 6h36M0 12h36M0 18h36M0 24h36M0 30h36" />
       </g>

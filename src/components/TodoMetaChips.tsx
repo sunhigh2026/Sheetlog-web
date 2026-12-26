@@ -47,17 +47,28 @@ export function DueDateChip({ value, onChange, align = 'left' }: DueDateChipProp
     }
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation()
         setOpen(false)
         setShowCalendar(false)
       }
     }
     document.addEventListener('mousedown', handleOutside)
-    document.addEventListener('keydown', handleKey)
+    document.addEventListener('keydown', handleKey, true)
     return () => {
       document.removeEventListener('mousedown', handleOutside)
-      document.removeEventListener('keydown', handleKey)
+      document.removeEventListener('keydown', handleKey, true)
     }
   }, [open])
+
+  const syncCalendarMonth = () => {
+    const base = value || today
+    const y = Number(base.slice(0, 4))
+    const m = Number(base.slice(5, 7)) - 1
+    if (Number.isFinite(y) && m >= 0 && m <= 11) {
+      setViewYear(y)
+      setViewMonth(m)
+    }
+  }
 
   const formatted = formatTodoDueDate(value, today)
 
@@ -78,7 +89,13 @@ export function DueDateChip({ value, onChange, align = 'left' }: DueDateChipProp
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => {
+            const next = !v
+            if (next) syncCalendarMonth()
+            return next
+          })
+        }}
         aria-expanded={open}
         className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none ${
           formatted
@@ -148,7 +165,13 @@ export function DueDateChip({ value, onChange, align = 'left' }: DueDateChipProp
             </button>
             <button
               type="button"
-              onClick={() => setShowCalendar((v) => !v)}
+              onClick={() => {
+                setShowCalendar((v) => {
+                  const next = !v
+                  if (next) syncCalendarMonth()
+                  return next
+                })
+              }}
               className={`rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors ${
                 showCalendar
                   ? 'bg-[#232220] font-medium text-white'
@@ -251,13 +274,16 @@ export function PriorityChip({ value, onChange, align = 'left' }: PriorityChipPr
       setOpen(false)
     }
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpen(false)
+      }
     }
     document.addEventListener('mousedown', handleOutside)
-    document.addEventListener('keydown', handleKey)
+    document.addEventListener('keydown', handleKey, true)
     return () => {
       document.removeEventListener('mousedown', handleOutside)
-      document.removeEventListener('keydown', handleKey)
+      document.removeEventListener('keydown', handleKey, true)
     }
   }, [open])
 

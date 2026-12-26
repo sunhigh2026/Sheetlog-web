@@ -1,15 +1,8 @@
 import { useState } from 'react'
 import { PwaSettingsCard } from '../components/PwaInstallGuide'
 import type { AppRoute } from '../hooks/usePathname'
+import type { PwaInstallState } from '../hooks/usePwaInstall'
 import type { AuthUser, SyncError } from '../types/sheetlog'
-
-interface PwaState {
-  isStandalone: boolean
-  isIosSafari: boolean
-  isDesktop: boolean
-  canPromptInstall: boolean
-  triggerInstall: () => Promise<boolean>
-}
 
 interface SettingsViewProps {
   user: AuthUser | null
@@ -21,10 +14,10 @@ interface SettingsViewProps {
   syncError: SyncError | null
   diaryCount: number
   todoCount: number
-  pwa: PwaState
+  pwa: PwaInstallState
   onConnectGoogle: () => void
   onDisconnectGoogle: () => Promise<void>
-  onSyncNow: () => Promise<void>
+  onSyncNow: () => Promise<boolean>
   onClearError: () => void
   onNavigate: (route: AppRoute) => void
 }
@@ -100,6 +93,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
+  const [syncingBeforeLogout, setSyncingBeforeLogout] = useState(false)
 
   const handleDisconnect = async () => {
     setDisconnecting(true)
@@ -107,6 +101,20 @@ export function SettingsView({
       await onDisconnectGoogle()
       setConfirmDisconnect(false)
     } finally {
+      setDisconnecting(false)
+    }
+  }
+
+  const handleSyncAndDisconnect = async () => {
+    setSyncingBeforeLogout(true)
+    try {
+      const ok = await onSyncNow()
+      if (!ok) return
+      setDisconnecting(true)
+      await onDisconnectGoogle()
+      setConfirmDisconnect(false)
+    } finally {
+      setSyncingBeforeLogout(false)
       setDisconnecting(false)
     }
   }
@@ -220,7 +228,7 @@ export function SettingsView({
                 <span>{isSyncing ? '同期中…' : '今すぐ同期'}</span>
               </button>
 
-              {spreadsheetUrl && (
+              {spreadsheetUrl ? (
                 <a
                   href={spreadsheetUrl}
                   target="_blank"
@@ -230,6 +238,10 @@ export function SettingsView({
                   <SheetLineIcon />
                   <span>Googleスプレッドシートを開く ↗</span>
                 </a>
+              ) : (
+                <p className="text-[12px] text-[#8A877F]">
+                  最初の記録を保存すると、Googleドライブに年別スプレッドシートが自動作成されます。
+                </p>
               )}
 
               {folderUrl && (
@@ -251,15 +263,50 @@ export function SettingsView({
                   onClick={() => setConfirmDisconnect(true)}
                   className="text-[12.5px] text-[#8A877F] transition-colors hover:text-[#B85D4B]"
                 >
-                  Google連携を解除する
+                  Google連携を解除する（ログアウト）
                 </button>
+              ) : pendingCount > 0 ? (
+                <div className="space-y-3 rounded-[12px] border border-[#ECD7C9] bg-[#FDF6F0] px-4 py-3 text-[12.5px] leading-relaxed text-[#8E5332]">
+                  <p>
+                    未同期の記録が <strong className="tabular-nums">{pendingCount}</strong> 件あります。共有PC対策のため、ログアウトするとこの端末内の日記・ToDoキャッシュと設定はすべて消去されます。
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleSyncAndDisconnect()}
+                      disabled={syncingBeforeLogout || disconnecting}
+                      className="rounded-lg bg-[#232220] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
+                    >
+                      {syncingBeforeLogout ? '同期中…' : '同期してからログアウト'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDisconnect()}
+                      disabled={syncingBeforeLogout || disconnecting}
+                      className="rounded-lg bg-[#B85D4B] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#A04E3E] disabled:opacity-60"
+                    >
+                      {disconnecting ? '消去中…' : 'そのまま消去してログアウト'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDisconnect(false)}
+                      disabled={syncingBeforeLogout || disconnecting}
+                      className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#78756E] hover:bg-white/80"
+                    >
+                      中止
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-2.5 text-[12px] text-[#8E5332]">
-                  <span>連携を解除しますか？（Googleドライブの記録はそのまま残ります）</span>
+                  <span>
+                    ログアウトすると、共有PC対策のため端末内のキャッシュと設定はすべて消去されます（Googleドライブ上の記録はそのまま残ります）。
+                  </span>
                   <div className="flex shrink-0 gap-1.5">
                     <button
                       type="button"
                       onClick={() => setConfirmDisconnect(false)}
+                      disabled={disconnecting}
                       className="rounded-md px-2.5 py-1 text-[#78756E] hover:bg-white/80"
                     >
                       中止
@@ -268,9 +315,9 @@ export function SettingsView({
                       type="button"
                       onClick={() => void handleDisconnect()}
                       disabled={disconnecting}
-                      className="rounded-md bg-[#B85D4B] px-2.5 py-1 font-medium text-white hover:bg-[#A04E3E]"
+                      className="rounded-md bg-[#B85D4B] px-2.5 py-1 font-medium text-white hover:bg-[#A04E3E] disabled:opacity-60"
                     >
-                      {disconnecting ? '解除中…' : '解除する'}
+                      {disconnecting ? '解除中…' : 'ログアウトする'}
                     </button>
                   </div>
                 </div>

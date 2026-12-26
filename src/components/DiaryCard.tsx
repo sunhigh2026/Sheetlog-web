@@ -11,6 +11,7 @@ interface DiaryCardProps {
 
 export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCardProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -18,10 +19,14 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
     const handleOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false)
+        setConfirmDelete(false)
       }
     }
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        setConfirmDelete(false)
+      }
     }
     document.addEventListener('mousedown', handleOutside)
     document.addEventListener('keydown', handleKey)
@@ -32,21 +37,8 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
   }, [menuOpen])
 
   return (
-    <article
-      onClick={() => onEdit?.(entry)}
-      role={onEdit ? 'button' : undefined}
-      tabIndex={onEdit ? 0 : undefined}
-      onKeyDown={(e) => {
-        if (onEdit && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault()
-          onEdit(entry)
-        }
-      }}
-      className={`paper-card px-5 py-4 transition-colors hover:border-[#DCD8CE] ${
-        onEdit ? 'cursor-pointer' : ''
-      }`}
-    >
-      {/* Subtle metadata row */}
+    <article className="paper-card px-5 py-4 transition-colors hover:border-[#DCD8CE]">
+      {/* Subtle metadata row (sibling to edit button, avoiding nested interactive controls) */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#9A978F]">
           <time className="tabular-nums">
@@ -59,13 +51,16 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
         </div>
 
         {(onEdit || onDelete) && (
-          <div ref={menuRef} className="relative" onClick={(e) => e.stopPropagation()}>
+          <div ref={menuRef} className="relative">
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+              onClick={() => {
+                setMenuOpen((v) => !v)
+                setConfirmDelete(false)
+              }}
               aria-label="操作メニュー"
               aria-expanded={menuOpen}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-[#C5C2BA] transition-colors hover:bg-[#F4F2EC] hover:text-[#78756E] focus:outline-none"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-[#C5C2BA] transition-colors hover:bg-[#F4F2EC] hover:text-[#78756E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <circle cx="5.5" cy="12" r="1.5" />
@@ -77,33 +72,63 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-7 z-20 min-w-[116px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_6px_18px_rgba(35,34,32,0.08)]"
+                className="absolute right-0 top-7 z-20 min-w-[128px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_6px_18px_rgba(35,34,32,0.08)]"
               >
-                {onEdit && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false)
-                      onEdit(entry)
-                    }}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-[#232220] transition-colors hover:bg-[#FAF9F5]"
-                  >
-                    編集する
-                  </button>
-                )}
-                {onDelete && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false)
-                      onDelete(entry.id)
-                    }}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
-                  >
-                    削除する
-                  </button>
+                {confirmDelete && onDelete ? (
+                  <div className="px-2.5 py-1.5">
+                    <p className="mb-1.5 text-[11.5px] text-[#8E5332]">削除しますか？</p>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setConfirmDelete(false)
+                          setMenuOpen(false)
+                        }}
+                        className="flex-1 rounded-md px-2 py-1 text-[11.5px] text-[#78756E] hover:bg-[#FAF9F5]"
+                      >
+                        中止
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setConfirmDelete(false)
+                          setMenuOpen(false)
+                          onDelete(entry.id)
+                        }}
+                        className="flex-1 rounded-md bg-[#B85D4B] px-2 py-1 text-[11.5px] font-medium text-white hover:bg-[#A04E3E]"
+                      >
+                        確定
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {onEdit && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          onEdit(entry)
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-[#232220] transition-colors hover:bg-[#FAF9F5]"
+                      >
+                        編集する
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => setConfirmDelete(true)}
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
+                      >
+                        削除する
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -111,19 +136,40 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
         )}
       </div>
 
-      {/* Main prose — undisputed protagonist */}
-      <p className="mt-2.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#232220]">
-        {entry.body}
-      </p>
-
-      {/* Quiet tags footer */}
-      {entry.tags.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {entry.tags.map((tag) => (
-            <span key={tag} className="text-[12px] text-[#9A978F]">
-              #{tag}
-            </span>
-          ))}
+      {/* Main prose — semantic button when editable, no nested buttons */}
+      {onEdit ? (
+        <button
+          type="button"
+          onClick={() => onEdit(entry)}
+          className="mt-2.5 block w-full rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
+        >
+          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#232220]">
+            {entry.body}
+          </p>
+          {entry.tags.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {entry.tags.map((tag) => (
+                <span key={tag} className="text-[12px] text-[#9A978F]">
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
+        </button>
+      ) : (
+        <div className="mt-2.5">
+          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#232220]">
+            {entry.body}
+          </p>
+          {entry.tags.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {entry.tags.map((tag) => (
+                <span key={tag} className="text-[12px] text-[#9A978F]">
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </article>

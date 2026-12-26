@@ -1,19 +1,21 @@
-import { useState } from 'react'
-
-interface PwaInstallState {
-  isStandalone: boolean
-  isIosSafari: boolean
-  isDesktop: boolean
-  canPromptInstall: boolean
-  triggerInstall: () => Promise<boolean>
-}
+import { useEffect, useState } from 'react'
+import type { PwaInstallState } from '../hooks/usePwaInstall'
 
 export function IosInstallModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useEffect(() => {
+    if (!open) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [open, onClose])
+
   if (!open) return null
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="ホーム画面に追加する手順"
@@ -21,7 +23,7 @@ export function IosInstallModal({ open, onClose }: { open: boolean; onClose: () 
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="paper-card popover-enter w-full max-w-[420px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[18px] sm:pb-5">
+      <div className="paper-card popover-enter w-full max-w-[420px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl sm:my-auto sm:rounded-[18px] sm:pb-5">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-medium text-[#232220]">
             ホーム画面に追加（iPhone / iPad）

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   MOOD_LIST,
   type DiaryEntry,
@@ -42,6 +42,18 @@ export function EditDiaryModal({
   const [tags, setTags] = useState<string[]>(entry.tags)
   const [body, setBody] = useState(entry.body)
   const [saving, setSaving] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  // Bubble-phase Escape closes modal; inner popovers intercept Escape in capture phase first
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [onClose])
 
   const toggleTag = (tag: string) => {
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
@@ -80,7 +92,7 @@ export function EditDiaryModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="日記を編集"
@@ -88,7 +100,7 @@ export function EditDiaryModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="paper-card popover-enter w-full max-w-[520px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[18px] sm:pb-5">
+      <div className="paper-card popover-enter w-full max-w-[520px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:my-auto sm:rounded-[18px] sm:pb-5">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-medium text-[#232220]">日記を編集</h2>
           <button
@@ -137,6 +149,7 @@ export function EditDiaryModal({
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={5}
+          maxLength={10000}
           className="mt-3 w-full resize-y rounded-xl border border-[#E6E3DA] bg-[#FAF9F5] p-3 text-[14.5px] leading-[1.7] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
         />
 
@@ -183,46 +196,68 @@ export function EditDiaryModal({
           })}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EEE7] pt-3.5">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => void handleConvert()}
-              disabled={saving}
-              className="rounded-lg border border-[#E6E3DA] bg-white px-2.5 py-1.5 text-[12px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
-            >
-              ToDoへ変換
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose()
-                onDelete(entry.id)
-              }}
-              className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
-            >
-              削除
-            </button>
+        {confirmDelete ? (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-2.5 text-[12.5px] text-[#8E5332]">
+            <span>この日記を削除しますか？</span>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="rounded-lg px-2.5 py-1 text-[12px] text-[#78756E] hover:bg-white/80"
+              >
+                中止
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDelete(entry.id)
+                  onClose()
+                }}
+                className="rounded-lg bg-[#B85D4B] px-3 py-1 text-[12px] font-medium text-white hover:bg-[#A04E3E]"
+              >
+                削除する
+              </button>
+            </div>
           </div>
+        ) : (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EEE7] pt-3.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleConvert()}
+                disabled={saving}
+                className="rounded-lg border border-[#E6E3DA] bg-white px-2.5 py-1.5 text-[12px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
+              >
+                ToDoへ変換
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
+              >
+                削除
+              </button>
+            </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-[#E6E3DA] px-3.5 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F5]"
-            >
-              キャンセル
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSave()}
-              disabled={!body.trim() || saving}
-              className="rounded-xl bg-[#232220] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
-            >
-              {saving ? '保存中…' : '保存する'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-[#E6E3DA] px-3.5 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F5]"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={!body.trim() || saving}
+                className="rounded-xl bg-[#232220] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
+              >
+                {saving ? '保存中…' : '保存する'}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )
@@ -255,6 +290,18 @@ export function EditTodoModal({
   const [dueDate, setDueDate] = useState<string | null>(item.dueDate ?? null)
   const [tags, setTags] = useState<string[]>(item.tags)
   const [saving, setSaving] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  // Bubble-phase Escape closes modal; inner popovers intercept Escape in capture phase first
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [onClose])
 
   const toggleTag = (tag: string) => {
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
@@ -297,7 +344,7 @@ export function EditTodoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="ToDoを編集"
@@ -305,7 +352,7 @@ export function EditTodoModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="paper-card popover-enter w-full max-w-[480px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[18px] sm:pb-5">
+      <div className="paper-card popover-enter w-full max-w-[480px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:my-auto sm:rounded-[18px] sm:pb-5">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-medium text-[#232220]">ToDoを編集</h2>
           <button
@@ -322,6 +369,7 @@ export function EditTodoModal({
           value={content}
           onChange={(e) => setContent(e.target.value)}
           rows={3}
+          maxLength={10000}
           className="mt-3 w-full resize-none rounded-xl border border-[#E6E3DA] bg-[#FAF9F5] p-3 text-[14.5px] leading-[1.6] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
         />
 
@@ -350,46 +398,68 @@ export function EditTodoModal({
           })}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EEE7] pt-3.5">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => void handleConvert()}
-              disabled={saving}
-              className="rounded-lg border border-[#E6E3DA] bg-white px-2.5 py-1.5 text-[12px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
-            >
-              日記へ変換
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose()
-                onDelete(item.id)
-              }}
-              className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
-            >
-              削除
-            </button>
+        {confirmDelete ? (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-2.5 text-[12.5px] text-[#8E5332]">
+            <span>このToDoを削除しますか？</span>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="rounded-lg px-2.5 py-1 text-[12px] text-[#78756E] hover:bg-white/80"
+              >
+                中止
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDelete(item.id)
+                  onClose()
+                }}
+                className="rounded-lg bg-[#B85D4B] px-3 py-1 text-[12px] font-medium text-white hover:bg-[#A04E3E]"
+              >
+                削除する
+              </button>
+            </div>
           </div>
+        ) : (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EEE7] pt-3.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleConvert()}
+                disabled={saving}
+                className="rounded-lg border border-[#E6E3DA] bg-white px-2.5 py-1.5 text-[12px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
+              >
+                日記へ変換
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
+              >
+                削除
+              </button>
+            </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-[#E6E3DA] px-3.5 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F5]"
-            >
-              キャンセル
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSave()}
-              disabled={!content.trim() || saving}
-              className="rounded-xl bg-[#232220] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
-            >
-              {saving ? '保存中…' : '保存する'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-[#E6E3DA] px-3.5 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F5]"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={!content.trim() || saving}
+                className="rounded-xl bg-[#232220] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
+              >
+                {saving ? '保存中…' : '保存する'}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

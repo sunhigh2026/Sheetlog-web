@@ -79,7 +79,15 @@ export function loadCachedDiary(): DiaryEntry[] {
 }
 
 export function saveCachedDiary(entries: DiaryEntry[]): void {
-  safeWriteJson(KEYS.diary, entries)
+  try {
+    if (entries.length === 0) {
+      localStorage.removeItem(KEYS.diary)
+      return
+    }
+    localStorage.setItem(KEYS.diary, JSON.stringify(entries))
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
 }
 
 export function loadCachedTodos(): TodoItem[] {
@@ -110,7 +118,15 @@ export function loadCachedTodos(): TodoItem[] {
 }
 
 export function saveCachedTodos(todos: TodoItem[]): void {
-  safeWriteJson(KEYS.todo, todos)
+  try {
+    if (todos.length === 0) {
+      localStorage.removeItem(KEYS.todo)
+      return
+    }
+    localStorage.setItem(KEYS.todo, JSON.stringify(todos))
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
 }
 
 export function loadSavedTags(): string[] {
@@ -227,4 +243,17 @@ export function clearSyncMetadataOnDisconnect(): void {
   saveFolderUrl(null)
   saveLastSyncedAt(null)
   saveWasConnected(false)
+}
+
+/**
+ * Shared-PC privacy protection: removes all SheetLog cache and settings keys from localStorage.
+ */
+export function clearAllLocalData(): void {
+  try {
+    for (const key of Object.values(KEYS)) {
+      localStorage.removeItem(key)
+    }
+  } catch {
+    // Ignore storage access errors gracefully
+  }
 }

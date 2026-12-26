@@ -57,6 +57,15 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     }
   }, [])
 
+  const selectTab = useCallback((next: TabId) => {
+    setActiveTab((prev) => {
+      if (prev === 'home' && next !== 'home') {
+        setComposerInitialDate(undefined)
+      }
+      return next
+    })
+  }, [])
+
   const incompleteTodoCount = useMemo(
     () => sheetLog.todos.filter((t) => t.status === '未完了').length,
     [sheetLog.todos],
@@ -66,33 +75,29 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     if (sheetLog.user) {
       void sheetLog.syncNow()
     } else {
-      setActiveTab('settings')
+      selectTab('settings')
     }
   }
 
   const handleToggleTodoWithUndo = async (id: string) => {
-    const nextStatus = await sheetLog.toggleTodoStatus(id)
-    if (!nextStatus) return
-    showToast(nextStatus === '完了' ? '完了にしました' : '未完了に戻しました', {
+    const result = await sheetLog.toggleTodoStatus(id)
+    if (!result) return
+    showToast(result.nextStatus === '完了' ? '完了にしました' : '未完了に戻しました', {
       label: '元に戻す',
       onAction: () => {
-        void sheetLog.toggleTodoStatus(id)
+        void sheetLog.updateTodoItem(id, { status: result.previousStatus })
       },
     })
   }
 
   const handleDeleteDiary = (id: string) => {
-    if (window.confirm('この日記を削除しますか？')) {
-      void sheetLog.deleteDiaryEntry(id)
-      showToast('日記を削除しました')
-    }
+    void sheetLog.deleteDiaryEntry(id)
+    showToast('日記を削除しました')
   }
 
   const handleDeleteTodo = (id: string) => {
-    if (window.confirm('このToDoを削除しますか？')) {
-      void sheetLog.deleteTodoItem(id)
-      showToast('ToDoを削除しました')
-    }
+    void sheetLog.deleteTodoItem(id)
+    showToast('ToDoを削除しました')
   }
 
   const handleSelectEmptyDateForCompose = (date: string) => {
@@ -101,12 +106,26 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     setActiveTab('home')
   }
 
+  const handleSubmitDiaryFromHome = async (
+    data: Parameters<typeof sheetLog.addDiaryEntry>[0],
+  ) => {
+    await sheetLog.addDiaryEntry(data)
+    setComposerInitialDate(undefined)
+  }
+
+  const handleSubmitTodoFromHome = async (
+    data: Parameters<typeof sheetLog.addTodoItem>[0],
+  ) => {
+    await sheetLog.addTodoItem(data)
+    setComposerInitialDate(undefined)
+  }
+
   return (
     <div className="min-h-dvh bg-[#F7F6F2] text-[#232220]">
       <Header
         syncStatus={sheetLog.headerSyncStatus}
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={selectTab}
         onSyncBadgeClick={handleSyncBadgeClick}
       />
 
@@ -135,7 +154,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
               {sheetLog.syncError.kind === 'auth_expired' && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('settings')}
+                  onClick={() => selectTab('settings')}
                   className="rounded-md bg-[#232220] px-2.5 py-1 text-[11px] font-medium text-white"
                 >
                   設定へ
@@ -155,11 +174,13 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
 
         {activeTab === 'home' && (
           <HomeView
+            today={sheetLog.today}
             diary={sheetLog.diary}
             todos={sheetLog.todos}
             availableTags={sheetLog.allTags}
             composerKey={composerKey}
             composerInitialDate={composerInitialDate}
+            onResetComposerDate={() => setComposerInitialDate(undefined)}
             firstRecordBanner={
               sheetLog.showFirstRecordTip ? (
                 <FirstRecordBanner
@@ -170,20 +191,21 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
               ) : null
             }
             onAddCustomTag={sheetLog.addCustomTag}
-            onSubmitDiary={sheetLog.addDiaryEntry}
-            onSubmitTodo={sheetLog.addTodoItem}
+            onSubmitDiary={handleSubmitDiaryFromHome}
+            onSubmitTodo={handleSubmitTodoFromHome}
             onToggleTodo={(id) => void handleToggleTodoWithUndo(id)}
             onEditDiary={setEditingDiary}
             onDeleteDiary={handleDeleteDiary}
             onEditTodo={setEditingTodo}
             onDeleteTodo={handleDeleteTodo}
-            onOpenTodoTab={() => setActiveTab('todo')}
-            onOpenDiaryTab={() => setActiveTab('diary')}
+            onOpenTodoTab={() => selectTab('todo')}
+            onOpenDiaryTab={() => selectTab('diary')}
           />
         )}
 
         {activeTab === 'diary' && (
           <DiaryView
+            today={sheetLog.today}
             diary={sheetLog.diary}
             availableTags={sheetLog.allTags}
             onEditDiary={setEditingDiary}
@@ -196,6 +218,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
 
         {activeTab === 'todo' && (
           <TodoView
+            today={sheetLog.today}
             todos={sheetLog.todos}
             availableTags={sheetLog.allTags}
             onQuickAddTodo={sheetLog.addTodoItem}
@@ -228,7 +251,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
 
       <BottomNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={selectTab}
         incompleteTodoCount={incompleteTodoCount}
       />
 

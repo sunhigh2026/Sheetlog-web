@@ -3,7 +3,7 @@ import { BrandMark } from '../components/BrandMark'
 import { MoodIcon } from '../components/MoodIcons'
 import type { AppRoute } from '../hooks/usePathname'
 import { hasLocalUserData, loadWasConnected } from '../services/storage'
-import { fetchAuthMe } from '../services/syncApi'
+import { fetchAuthMe, hasAuthHintCookie } from '../services/syncApi'
 
 interface LandingPageProps {
   onNavigate: (route: AppRoute) => void
@@ -152,10 +152,11 @@ function AppPreviewMock() {
 
 export function LandingPage({ onNavigate }: LandingPageProps) {
   const [isReturning, setIsReturning] = useState<boolean>(
-    () => hasLocalUserData() || loadWasConnected(),
+    () => hasLocalUserData() || loadWasConnected() || hasAuthHintCookie(),
   )
 
   useEffect(() => {
+    if (!loadWasConnected() && !hasAuthHintCookie()) return
     let active = true
     fetchAuthMe()
       .then((me) => {

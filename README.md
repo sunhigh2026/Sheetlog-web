@@ -50,7 +50,14 @@
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | OAuth 2.0 クライアントID |
 | `GOOGLE_CLIENT_SECRET` | OAuth 2.0 クライアントシークレット |
-| `COOKIE_SECRET` | セッションCookieのAES-256-GCM暗号化キー（`openssl rand -base64 32` 等） |
+| `COOKIE_SECRET` | セッションCookieのAES-256-GCM暗号化キー（**32文字以上必須**、`openssl rand -base64 32` 等） |
+
+任意（フロントエンドビルド時環境変数）：
+
+| 変数名 | 用途 |
+| --- | --- |
+| `VITE_SITE_URL` | 本番オリジン（例：`https://sheetlog.example.com`）。指定時は `og:image` / `twitter:image` を絶対URL化し、`og:url` を挿入 |
+| `VITE_CONTACT_EMAIL` | プライバシーポリシーのお問い合わせ先メールアドレス（未指定時は GitHub Issues を表示） |
 
 ローカル開発では `.dev.vars.example` を `.dev.vars` へコピーして設定し、本番では `npx wrangler secret put <KEY>`（または Cloudflare ダッシュボード）で登録します。
 
@@ -58,6 +65,7 @@
 
 ```bash
 npm install
+npm test             # ユニットテスト（Vitest）
 npm run dev:worker   # ビルド＋wrangler dev（http://localhost:8787）
 npm run dev          # Vite 開発サーバー（/api は localhost:8787 へプロキシ）
 npm run deploy       # ビルド＋wrangler deploy

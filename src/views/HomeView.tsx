@@ -10,16 +10,17 @@ import type {
 } from '../types/sheetlog'
 import {
   formatDisplayDate,
-  getTodayDateString,
   selectTodayTodos,
 } from '../utils/date'
 
 interface HomeViewProps {
+  today: string
   diary: DiaryEntry[]
   todos: TodoItem[]
   availableTags: string[]
   composerKey: number
   composerInitialDate?: string
+  onResetComposerDate: () => void
   firstRecordBanner?: ReactNode
   onAddCustomTag: (tag: string) => void
   onSubmitDiary: (data: {
@@ -46,11 +47,13 @@ interface HomeViewProps {
 }
 
 export function HomeView({
+  today,
   diary,
   todos,
   availableTags,
   composerKey,
   composerInitialDate,
+  onResetComposerDate,
   firstRecordBanner,
   onAddCustomTag,
   onSubmitDiary,
@@ -63,7 +66,6 @@ export function HomeView({
   onOpenTodoTab,
   onOpenDiaryTab,
 }: HomeViewProps) {
-  const today = getTodayDateString()
   const todayTodos = useMemo(() => selectTodayTodos(todos, today), [todos, today])
   const todayDiary = useMemo(
     () => diary.filter((entry) => entry.date === today),
@@ -80,6 +82,7 @@ export function HomeView({
           key={composerKey}
           availableTags={availableTags}
           initialDate={composerInitialDate}
+          onResetDate={onResetComposerDate}
           onAddCustomTag={onAddCustomTag}
           onSubmitDiary={onSubmitDiary}
           onSubmitTodo={onSubmitTodo}
@@ -118,6 +121,7 @@ export function HomeView({
                   <TodoRow
                     key={item.id}
                     item={item}
+                    today={today}
                     collapseOnComplete
                     onToggleComplete={onToggleTodo}
                     onEdit={onEditTodo}

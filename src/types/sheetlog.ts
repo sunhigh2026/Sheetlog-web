@@ -1,29 +1,19 @@
-export type MoodLevel = 1 | 2 | 3 | 4 | 5
+import {
+  normalizeDueDate,
+  normalizePriority,
+  priorityToJa,
+  type MoodLevel,
+  type SyncPriority,
+  type SyncRecord,
+  type SyncStatus,
+  type TodoStatus,
+} from '../../shared/sync'
 
-export type SyncStatus = 'synced' | 'pending' | 'deleted'
+export type { MoodLevel, SyncRecord, SyncStatus, TodoStatus }
+export { normalizeDueDate, normalizePriority, priorityToJa }
 
-export type TodoStatus = '未完了' | '完了'
-export type TodoPriority = 'high' | 'medium' | 'low'
+export type TodoPriority = SyncPriority
 export type TodoSortKey = 'due' | 'priority' | 'created'
-
-/**
- * Unified A-H spreadsheet record exchanged with Cloudflare Workers `/api/sync/*`.
- * Columns: A=ID, B=日時, C=種別, D=本文, E=タグ, F=気分・状態, G=期限, H=優先度
- */
-export interface SyncRecord {
-  id: string
-  type: 'diary' | 'todo'
-  date: string // YYYY-MM-DD
-  time: string // HH:mm
-  body: string
-  tags: string[]
-  mood?: MoodLevel
-  status?: TodoStatus
-  dueDate?: string | null
-  priority?: TodoPriority | null
-  updatedAt: string // ISO 8601
-  syncStatus: SyncStatus
-}
 
 export interface DiaryEntry {
   id: string
@@ -129,36 +119,6 @@ export const PRIORITY_OPTIONS: PriorityMeta[] = [
 export function getPriorityMeta(priority?: TodoPriority | null): PriorityMeta | null {
   if (!priority) return null
   return PRIORITY_OPTIONS.find((p) => p.value === priority) ?? null
-}
-
-export function priorityToJa(priority?: TodoPriority | null): string {
-  if (priority === 'high') return '高'
-  if (priority === 'medium') return '中'
-  if (priority === 'low') return '低'
-  return ''
-}
-
-/**
- * Compatibility normalizer for priority values (auto-migrates legacy `must: true` / `'Must'`).
- */
-export function normalizePriority(raw: unknown, legacyMust?: unknown): TodoPriority | null {
-  if (legacyMust === true) return 'high'
-  const s = String(raw ?? '').trim().toLowerCase()
-  if (s === 'high' || s === '高' || s === 'must') return 'high'
-  if (s === 'medium' || s === '中') return 'medium'
-  if (s === 'low' || s === '低') return 'low'
-  return null
-}
-
-export function normalizeDueDate(raw: unknown): string | null {
-  const s = String(raw ?? '').trim()
-  if (!s || s === 'なし' || s === '-') return null
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
-  const slash = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/)
-  if (slash) {
-    return `${slash[1]}-${slash[2].padStart(2, '0')}-${slash[3].padStart(2, '0')}`
-  }
-  return null
 }
 
 export const DEFAULT_TAGS = ['仕事', '日常', '学び', '健康', '買い物']

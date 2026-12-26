@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  clearSyncMetadataOnDisconnect,
+  clearAllLocalData,
   loadCachedDiary,
   loadCachedTodos,
   loadFirstRecordTipDismissed,
@@ -29,21 +29,28 @@ import {
   startGoogleLogin,
   todoToSyncRecord,
 } from '../services/syncApi'
-import type {
-  AuthUser,
-  DiaryEntry,
-  HeaderSyncStatus,
-  MoodLevel,
-  SyncError,
-  SyncRecord,
-  TodoItem,
-  TodoPriority,
-  TodoStatus,
+import {
+  computeStillPendingIds,
+  mergeYearDiary,
+  mergeYearTodos,
+  type PushedRecordVersion,
+} from '../services/syncMerge'
+import {
+  DEFAULT_TAGS,
+  type AuthUser,
+  type DiaryEntry,
+  type HeaderSyncStatus,
+  type MoodLevel,
+  type SyncError,
+  type SyncRecord,
+  type TodoItem,
+  type TodoPriority,
+  type TodoStatus,
 } from '../types/sheetlog'
 import {
   generateUuid,
   getJapaneseWeekday,
-  getNowDateTime,
+  getTodayDateString,
   getYearFromDateString,
   sortDiaryEntriesDesc,
   splitCreatedAt,
@@ -67,6 +74,8 @@ export interface AddTodoInput {
 
 const FOCUS_SYNC_COOLDOWN_MS = 30_000
 const PUSH_DEBOUNCE_MS = 650
+const MAX_PUSH_BATCH_SIZE = 200
+const DAY_CHECK_INTERVAL_MS = 60_000
 
 function readInitialAuthParam(): string | null {
   if (typeof window === 'undefined') return null
@@ -84,7 +93,7 @@ function getInitialSyncError(param: string | null): SyncError | null {
   if (param === 'misconfigured') {
     return {
       kind: 'auth_unavailable',
-      message: 'OAuth環境変数が未設定のため連携できません。',
+      message: 'OAuth環境変数（またはCOOKIE_SECRET）が未設定のため連携できません。',
     }
   }
   if (param && param !== 'connected' && param !== 'cancelled') {
@@ -96,46 +105,10 @@ function getInitialSyncError(param: string | null): SyncError | null {
   return null
 }
 
-/**
- * Merge server rows for a target year with local state:
- * - Preserves records belonging to OTHER years.
- * - Preserves local `pending` / `deleted` records not yet flushed to server.
- * - Replaces `synced` records for the target year with authoritative server rows.
- */
-function mergeYearDiary(
-  current: DiaryEntry[],
-  year: number,
-  remoteDiary: DiaryEntry[],
-  pendingIds: Set<string>,
-): DiaryEntry[] {
-  const otherYears = current.filter((d) => d.year !== year)
-  const localPendingSameYear = current.filter(
-    (d) => d.year === year && pendingIds.has(d.id),
-  )
-  const remoteWithoutOverridden = remoteDiary.filter((d) => !pendingIds.has(d.id))
-  return sortDiaryEntriesDesc([
-    ...otherYears,
-    ...remoteWithoutOverridden,
-    ...localPendingSameYear,
-  ])
-}
-
-function mergeYearTodos(
-  current: TodoItem[],
-  year: number,
-  remoteTodos: TodoItem[],
-  pendingIds: Set<string>,
-): TodoItem[] {
-  const otherYears = current.filter((t) => getYearFromDateString(t.createdAt) !== year)
-  const localPendingSameYear = current.filter(
-    (t) => getYearFromDateString(t.createdAt) === year && pendingIds.has(t.id),
-  )
-  const remoteWithoutOverridden = remoteTodos.filter((t) => !pendingIds.has(t.id))
-  return [...localPendingSameYear, ...remoteWithoutOverridden, ...otherYears]
-}
-
 export function useSheetLog() {
-  const [currentYear] = useState(() => new Date().getFullYear())
+  const [today, setToday] = useState<string>(() => getTodayDateString())
+  const currentYear = getYearFromDateString(today)
+
   const [diary, setDiary] = useState<DiaryEntry[]>(() => sortDiaryEntriesDesc(loadCachedDiary()))
   const [todos, setTodos] = useState<TodoItem[]>(() => loadCachedTodos())
   const [customTags, setCustomTags] = useState<string[]>(() => loadSavedTags())
@@ -163,7 +136,13 @@ export function useSheetLog() {
   const diaryRef = useRef(diary)
   const todosRef = useRef(todos)
   const userRef = useRef(user)
+  const spreadsheetUrlRef = useRef(spreadsheetUrl)
+  const currentYearRef = useRef(currentYear)
   const syncingRef = useRef(false)
+  const queuedSyncRef = useRef<{ year?: number } | null>(null)
+  const syncWithServerRef = useRef<
+    ((options?: { year?: number; respectCooldown?: boolean }) => Promise<boolean>) | null
+  >(null)
   const lastAutoSyncAtRef = useRef(0)
   const pushTimerRef = useRef<number | null>(null)
   const loadedYearsRef = useRef<Set<number>>(new Set())
@@ -181,6 +160,32 @@ export function useSheetLog() {
   useEffect(() => {
     userRef.current = user
   }, [user])
+
+  useEffect(() => {
+    spreadsheetUrlRef.current = spreadsheetUrl
+  }, [spreadsheetUrl])
+
+  useEffect(() => {
+    currentYearRef.current = currentYear
+  }, [currentYear])
+
+  // Refresh reactive `today` / `currentYear` across midnight
+  useEffect(() => {
+    const refreshDay = () => {
+      setToday((prev) => {
+        const next = getTodayDateString()
+        return next === prev ? prev : next
+      })
+    }
+    const timer = window.setInterval(refreshDay, DAY_CHECK_INTERVAL_MS)
+    window.addEventListener('focus', refreshDay)
+    document.addEventListener('visibilitychange', refreshDay)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshDay)
+      document.removeEventListener('visibilitychange', refreshDay)
+    }
+  }, [])
 
   const allTags = useMemo(() => {
     const set = new Set<string>(customTags)
@@ -205,58 +210,74 @@ export function useSheetLog() {
   }, [])
 
   const applyServerPayload = useCallback(
-    (payload: Awaited<ReturnType<typeof pullYearFromServer>>, pushedPendingIds: Set<string>) => {
+    (
+      payload: Awaited<ReturnType<typeof pullYearFromServer>>,
+      pushedVersions: Map<string, PushedRecordVersion>,
+    ) => {
       const { diary: remoteDiary, todos: remoteTodos } = splitSyncRecords(payload.records)
-      // Items pushed successfully are no longer pending; only items edited DURING the request remain pending
-      const stillPendingIds = new Set<string>()
-      for (const d of diaryRef.current) {
-        if ((d.syncStatus === 'pending' || d.syncStatus === 'deleted') && !pushedPendingIds.has(d.id)) {
-          stillPendingIds.add(d.id)
-        }
-      }
-      for (const t of todosRef.current) {
-        if ((t.syncStatus === 'pending' || t.syncStatus === 'deleted') && !pushedPendingIds.has(t.id)) {
-          stillPendingIds.add(t.id)
-        }
-      }
+      const stillPendingDiary = computeStillPendingIds(diaryRef.current, pushedVersions)
+      const stillPendingTodos = computeStillPendingIds(todosRef.current, pushedVersions)
 
-      setDiary((prev) => mergeYearDiary(prev, payload.year, remoteDiary, stillPendingIds))
-      setTodos((prev) => mergeYearTodos(prev, payload.year, remoteTodos, stillPendingIds))
-      setSpreadsheetUrl(payload.spreadsheetUrl)
-      saveSpreadsheetUrl(payload.spreadsheetUrl)
-      setFolderUrl(payload.folderUrl)
-      saveFolderUrl(payload.folderUrl)
+      setDiary((prev) =>
+        mergeYearDiary(prev, payload.year, remoteDiary, pushedVersions, stillPendingDiary),
+      )
+      setTodos((prev) =>
+        mergeYearTodos(prev, payload.year, remoteTodos, pushedVersions, stillPendingTodos),
+      )
+
+      if (
+        payload.spreadsheetUrl &&
+        (payload.year === currentYearRef.current || !spreadsheetUrlRef.current)
+      ) {
+        setSpreadsheetUrl(payload.spreadsheetUrl)
+        saveSpreadsheetUrl(payload.spreadsheetUrl)
+      }
+      if (payload.folderUrl) {
+        setFolderUrl(payload.folderUrl)
+        saveFolderUrl(payload.folderUrl)
+      }
       setLastSyncedAt(payload.syncedAt)
       saveLastSyncedAt(payload.syncedAt)
       loadedYearsRef.current.add(payload.year)
       lastAutoSyncAtRef.current = Date.now()
+
+      // If any item was edited mid-flight or left in another batch, queue a follow-up push
+      if (stillPendingDiary.size > 0 || stillPendingTodos.size > 0) {
+        queuedSyncRef.current = queuedSyncRef.current ?? { year: payload.year }
+      }
     },
     [],
   )
 
   const syncWithServer = useCallback(
-    async (options?: { year?: number; respectCooldown?: boolean }) => {
-      if (syncingRef.current) return
-      if (!userRef.current) return
+    async (options?: { year?: number; respectCooldown?: boolean }): Promise<boolean> => {
+      if (syncingRef.current) {
+        if (!options?.respectCooldown) {
+          queuedSyncRef.current = { year: options?.year }
+        }
+        return false
+      }
+      if (!userRef.current) return false
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOnline(false)
-        return
+        return false
       }
 
       if (
         options?.respectCooldown &&
         Date.now() - lastAutoSyncAtRef.current < FOCUS_SYNC_COOLDOWN_MS
       ) {
-        return
+        return false
       }
 
-      const targetYear = options?.year ?? currentYear
+      const targetYear = options?.year ?? currentYearRef.current
       syncingRef.current = true
       setIsSyncing(true)
       setSyncError(null)
+      let succeeded = false
 
       try {
-        const changes: SyncRecord[] = [
+        const allChanges: SyncRecord[] = [
           ...diaryRef.current
             .filter((d) => d.syncStatus === 'pending' || d.syncStatus === 'deleted')
             .map(diaryToSyncRecord),
@@ -265,14 +286,26 @@ export function useSheetLog() {
             .map(todoToSyncRecord),
         ]
 
-        const pushedIds = new Set(changes.map((c) => c.id))
+        const batch = allChanges.slice(0, MAX_PUSH_BATCH_SIZE)
+        if (allChanges.length > MAX_PUSH_BATCH_SIZE) {
+          queuedSyncRef.current = { year: targetYear }
+        }
+
+        const pushedVersions = new Map<string, PushedRecordVersion>()
+        for (const record of batch) {
+          pushedVersions.set(record.id, {
+            updatedAt: record.updatedAt,
+            syncStatus: record.syncStatus,
+          })
+        }
 
         const payload =
-          changes.length > 0
-            ? await pushBatchToServer(targetYear, changes)
+          batch.length > 0
+            ? await pushBatchToServer(targetYear, batch)
             : await pullYearFromServer(targetYear)
 
-        applyServerPayload(payload, pushedIds)
+        applyServerPayload(payload, pushedVersions)
+        succeeded = true
       } catch (err) {
         const classified = classifySyncError(err)
         setSyncError(classified)
@@ -283,10 +316,28 @@ export function useSheetLog() {
       } finally {
         syncingRef.current = false
         setIsSyncing(false)
+        if (
+          succeeded &&
+          queuedSyncRef.current &&
+          userRef.current &&
+          (typeof navigator === 'undefined' || navigator.onLine)
+        ) {
+          const next = queuedSyncRef.current
+          queuedSyncRef.current = null
+          window.setTimeout(() => {
+            void syncWithServerRef.current?.(next)
+          }, 50)
+        }
       }
+
+      return succeeded
     },
-    [applyServerPayload, currentYear],
+    [applyServerPayload],
   )
+
+  useEffect(() => {
+    syncWithServerRef.current = syncWithServer
+  }, [syncWithServer])
 
   const scheduleDebouncedPush = useCallback(() => {
     if (!userRef.current) return
@@ -329,7 +380,7 @@ export function useSheetLog() {
         saveWasConnected(true)
         setAuthChecked(true)
         // Automatically uploads (merges) any pending local trial records and pulls latest
-        await syncWithServer({ year: currentYear })
+        await syncWithServer({ year: currentYearRef.current })
       } else {
         setAuthChecked(true)
         if (me.expired || (loadWasConnected() && !authParam)) {
@@ -348,7 +399,7 @@ export function useSheetLog() {
         window.clearTimeout(pushTimerRef.current)
       }
     }
-  }, [currentYear, syncWithServer])
+  }, [syncWithServer])
 
   // Auto-sync on online, focus, and visibilitychange (30s cooldown)
   useEffect(() => {
@@ -434,8 +485,40 @@ export function useSheetLog() {
       patch: { date: string; time: string; mood: MoodLevel; tags: string[]; body: string },
     ) => {
       const nowIso = new Date().toISOString()
-      setDiary((prev) =>
-        sortDiaryEntriesDesc(
+      const nextYear = getYearFromDateString(patch.date)
+      const isConnected = Boolean(userRef.current)
+
+      setDiary((prev) => {
+        const existing = prev.find((d) => d.id === id)
+        if (!existing) return prev
+
+        // Cross-year edit while connected: mark old-year row deleted and create a fresh UUID in the new year
+        if (isConnected && existing.year !== nextYear) {
+          const tombstone: DiaryEntry = {
+            ...existing,
+            updatedAt: nowIso,
+            syncStatus: 'deleted',
+          }
+          const movedEntry: DiaryEntry = {
+            id: generateUuid(),
+            type: 'diary',
+            date: patch.date,
+            time: patch.time,
+            weekday: getJapaneseWeekday(patch.date),
+            mood: patch.mood,
+            tags: patch.tags,
+            body: patch.body.trim(),
+            year: nextYear,
+            updatedAt: nowIso,
+            syncStatus: 'pending',
+          }
+          return sortDiaryEntriesDesc([
+            movedEntry,
+            ...prev.map((d) => (d.id === id ? tombstone : d)),
+          ])
+        }
+
+        return sortDiaryEntriesDesc(
           prev.map((d) =>
             d.id === id
               ? {
@@ -446,14 +529,14 @@ export function useSheetLog() {
                   mood: patch.mood,
                   tags: patch.tags,
                   body: patch.body.trim(),
-                  year: getYearFromDateString(patch.date),
+                  year: nextYear,
                   updatedAt: nowIso,
                   syncStatus: 'pending',
                 }
               : d,
           ),
-        ),
-      )
+        )
+      })
       scheduleDebouncedPush()
     },
     [scheduleDebouncedPush],
@@ -535,12 +618,13 @@ export function useSheetLog() {
   )
 
   const toggleTodoStatus = useCallback(
-    async (id: string): Promise<TodoStatus | null> => {
+    async (id: string): Promise<{ previousStatus: TodoStatus; nextStatus: TodoStatus } | null> => {
       const target = todosRef.current.find((t) => t.id === id)
       if (!target) return null
-      const nextStatus: TodoStatus = target.status === '完了' ? '未完了' : '完了'
+      const previousStatus = target.status
+      const nextStatus: TodoStatus = previousStatus === '完了' ? '未完了' : '完了'
       await updateTodoItem(id, { status: nextStatus })
-      return nextStatus
+      return { previousStatus, nextStatus }
     },
     [updateTodoItem],
   )
@@ -596,23 +680,32 @@ export function useSheetLog() {
     startGoogleLogin()
   }, [])
 
+  /**
+   * Shared-PC safe logout: revokes Google session via Worker and clears ALL SheetLog data from localStorage.
+   */
   const disconnectGoogle = useCallback(async () => {
     if (pushTimerRef.current !== null) {
       window.clearTimeout(pushTimerRef.current)
       pushTimerRef.current = null
     }
+    queuedSyncRef.current = null
     await logoutGoogleSession()
-    clearSyncMetadataOnDisconnect()
+    clearAllLocalData()
     setUser(null)
     userRef.current = null
+    setDiary([])
+    diaryRef.current = []
+    setTodos([])
+    todosRef.current = []
+    setCustomTags(DEFAULT_TAGS)
     setSpreadsheetUrl(null)
+    spreadsheetUrlRef.current = null
     setFolderUrl(null)
     setLastSyncedAt(null)
     setSyncError(null)
+    setFirstRecordTipDismissed(false)
+    setJustCreatedFirstLocal(false)
     loadedYearsRef.current.clear()
-    // Keep existing records locally marked pending so nothing is lost on disconnect
-    setDiary((prev) => prev.filter((d) => d.syncStatus !== 'deleted').map((d) => ({ ...d, syncStatus: 'pending' })))
-    setTodos((prev) => prev.filter((t) => t.syncStatus !== 'deleted').map((t) => ({ ...t, syncStatus: 'pending' })))
   }, [])
 
   const visibleDiary = useMemo(
@@ -639,8 +732,6 @@ export function useSheetLog() {
     if (pendingCount > 0 || syncError) return 'unsynced'
     return 'synced'
   }, [isOnline, user, isSyncing, pendingCount, syncError])
-
-  const nowDate = getNowDateTime().date
 
   return {
     diary: visibleDiary,
@@ -675,6 +766,6 @@ export function useSheetLog() {
     deleteTodoItem,
     convertDiaryToTodo,
     convertTodoToDiary,
-    today: nowDate,
+    today,
   }
 }

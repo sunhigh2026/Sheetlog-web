@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import type { TodoItem } from '../src/types/sheetlog'
+import { formatTodoDueDate, selectTodayTodos, sortTodoItems } from '../src/utils/date'
+
+function todo(partial: Partial<TodoItem> & { id: string }): TodoItem {
+  return {
+    type: 'todo',
+    createdAt: '2026-12-20 09:00',
+    status: '未完了',
+    priority: null,
+    dueDate: null,
+    tags: [],
+    content: partial.id,
+    updatedAt: '2026-12-20T09:00:00.000Z',
+    syncStatus: 'synced',
+    ...partial,
+  }
+}
+
+describe('date and todo helpers', () => {
+  const today = '2026-12-26'
+
+  it('sorts todos by due bucket, priority, and createdAt', () => {
+    const items = [
+      todo({ id: 'none-low', priority: 'low' }),
+      todo({ id: 'future', dueDate: '2026-12-29' }),
+      todo({ id: 'today-med', dueDate: '2026-12-26', priority: 'medium' }),
+      todo({ id: 'today-high', dueDate: '2026-12-26', priority: 'high' }),
+      todo({ id: 'overdue', dueDate: '2026-12-24' }),
+    ]
+
+    expect(sortTodoItems(items, 'due', today).map((t) => t.id)).toEqual([
+      'overdue',
+      'today-high',
+      'today-med',
+      'future',
+      'none-low',
+    ])
+
+    expect(sortTodoItems(items, 'priority', today).map((t) => t.id)).toEqual([
+      'today-high',
+      'today-med',
+      'none-low',
+      'overdue',
+      'future',
+    ])
+  })
+
+  it('selects at most 5 eligible today todos excluding completed and deleted', () => {
+    const items = [
+      todo({ id: 'done', dueDate: today, status: '完了' }),
+      todo({ id: 'deleted', dueDate: today, syncStatus: 'deleted' }),
+      todo({ id: 'future-low', dueDate: '2026-12-30', priority: 'low' }),
+      todo({ id: 'high-1', priority: 'high' }),
+      todo({ id: 'today-1', dueDate: today }),
+      todo({ id: 'created-today', createdAt: `${today} 08:00` }),
+      todo({ id: 'overdue-1', dueDate: '2026-12-25' }),
+      todo({ id: 'overdue-2', dueDate: '2026-12-24' }),
+      todo({ id: 'overdue-3', dueDate: '2026-12-23' }),
+    ]
+    const selected = selectTodayTodos(items, today)
+    expect(selected).toHaveLength(5)
+    expect(selected.map((t) => t.id)).toEqual([
+      'overdue-3',
+      'overdue-2',
+      'overdue-1',
+      'today-1',
+      'high-1',
+    ])
+  })
+
+  it('flags overdue and today due dates as urgent', () => {
+    expect(formatTodoDueDate('2026-12-25', today)).toMatchObject({
+      isUrgent: true,
+      isOverdue: true,
+      isToday: false,
+    })
+    expect(formatTodoDueDate('2026-12-26', today)).toMatchObject({
+      isUrgent: true,
+      isOverdue: false,
+      isToday: true,
+    })
+    expect(formatTodoDueDate('2026-12-28', today)).toMatchObject({
+      isUrgent: false,
+      isOverdue: false,
+      isToday: false,
+    })
+    expect(formatTodoDueDate(null, today)).toBeNull()
+  })
+})

@@ -67,7 +67,7 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
               2. 日記・ToDoデータの保存場所（サーバー非保存）
             </h2>
             <p>
-              本サービスはデータベースを使用していません。お客様が記録された日記・ToDoの本文、タグ、気分、期限、優先度などの記録データは、<strong>開発者のサーバーへ一切保存・収集・蓄積されません</strong>。
+              本サービスはデータベースを使用していません。お客様が記録された日記・ToDoの本文、タグ、気分、期限、優先度などの記録データは、<strong>開発者のサーバーへ一切保存・収集・蓄積されません</strong>。同期処理時は Cloudflare Workers が通信中継（メモリ上の一時通過）のみを行い、記録データの保存・蓄積・ログ記録は一切行いません。
             </p>
             <p>
               記録データは、お客様のブラウザ内ストレージ（ローカルストレージ）およびお客様ご自身のGoogleドライブ上のスプレッドシートにのみ保存されます。認証に必要なOAuthトークンは、暗号化（AES-256-GCM）された上で <code>HttpOnly; Secure; SameSite=Lax</code> 属性のCookieとしてお客様の端末のみに保持されます。
@@ -104,7 +104,7 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
               Google連携は、いつでも以下のいずれかの方法で解除できます。
             </p>
             <ul className="list-disc space-y-1.5 pl-5">
-              <li>本サービスの「設定」タブにある「連携を解除」ボタンからログアウトする（端末内のセッションCookieが削除され、トークン失効処理が行われます）。</li>
+              <li>本サービスの「設定」タブにある「Google連携を解除する（ログアウト）」からログアウトする（端末内のセッションCookieとローカルキャッシュがすべて削除され、トークン失効処理が行われます）。</li>
               <li>
                 <a
                   href="https://myaccount.google.com/permissions"
@@ -127,7 +127,24 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
             <p>
               運営者：Hidapia Studio
               <br />
-              お問い合わせ先：<span className="text-[#78756E]">contact@example.com（公開時に実際の連絡先へ差し替えてください）</span>
+              お問い合わせ先：
+              {import.meta.env.VITE_CONTACT_EMAIL ? (
+                <a
+                  href={`mailto:${import.meta.env.VITE_CONTACT_EMAIL}`}
+                  className="text-[#5B7B6F] underline underline-offset-2"
+                >
+                  {import.meta.env.VITE_CONTACT_EMAIL}
+                </a>
+              ) : (
+                <a
+                  href="https://github.com/sunhigh2026/Sheetlog-web/issues"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#5B7B6F] underline underline-offset-2"
+                >
+                  SheetLog Web お問い合わせ窓口（GitHub Issues）
+                </a>
+              )}
             </p>
           </section>
         </article>

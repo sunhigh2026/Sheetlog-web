@@ -31,8 +31,16 @@ export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isStandalone] = useState<boolean>(() => detectStandalone())
   const [isIosSafari] = useState<boolean>(() => detectIosSafari())
-  const [isDesktop] = useState<boolean>(() => detectDesktop())
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => detectDesktop())
   const [installed, setInstalled] = useState(false)
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(min-width: 1024px)')
+    if (!mq) return
+    const handleChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches)
+    mq.addEventListener('change', handleChange)
+    return () => mq.removeEventListener('change', handleChange)
+  }, [])
 
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
@@ -75,3 +83,5 @@ export function usePwaInstall() {
     triggerInstall,
   }
 }
+
+export type PwaInstallState = ReturnType<typeof usePwaInstall>

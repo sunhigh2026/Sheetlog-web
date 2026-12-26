@@ -7,10 +7,10 @@ import {
   formatDiariesForAi,
   formatDisplayDate,
   getStartOfWeekDate,
-  getTodayDateString,
 } from '../utils/date'
 
 interface DiaryViewProps {
+  today: string
   diary: DiaryEntry[]
   availableTags: string[]
   onEditDiary: (entry: DiaryEntry) => void
@@ -21,6 +21,7 @@ interface DiaryViewProps {
 }
 
 export function DiaryView({
+  today,
   diary,
   availableTags,
   onEditDiary,
@@ -29,7 +30,6 @@ export function DiaryView({
   onRequestLoadYear,
   onNotify,
 }: DiaryViewProps) {
-  const today = getTodayDateString()
   const [viewYear, setViewYear] = useState<number>(() => Number(today.slice(0, 4)))
   const [viewMonth, setViewMonth] = useState<number>(() => Number(today.slice(5, 7)) - 1)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
@@ -217,6 +217,7 @@ export function DiaryView({
         {/* Collapsible Monthly Calendar */}
         <DiaryCalendarCard
           diary={diary}
+          today={today}
           selectedDate={selectedDate}
           viewYear={viewYear}
           viewMonth={viewMonth}

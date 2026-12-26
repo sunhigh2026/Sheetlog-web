@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { DueDateChip, PriorityChip } from '../components/TodoMetaChips'
 import { TodoRow } from '../components/TodoRow'
 import type { TodoItem, TodoPriority, TodoSortKey } from '../types/sheetlog'
-import { getNowDateTime, getTodayDateString, sortTodoItems } from '../utils/date'
+import { getNowDateTime, sortTodoItems } from '../utils/date'
 
 interface TodoViewProps {
+  today: string
   todos: TodoItem[]
   availableTags: string[]
   onQuickAddTodo: (data: {
@@ -26,6 +27,7 @@ const SORT_OPTIONS: Array<{ key: TodoSortKey; label: string }> = [
 ]
 
 export function TodoView({
+  today,
   todos,
   availableTags,
   onQuickAddTodo,
@@ -42,8 +44,6 @@ export function TodoView({
   const [quickDue, setQuickDue] = useState<string | null>(null)
   const [quickPriority, setQuickPriority] = useState<TodoPriority | null>(null)
   const [adding, setAdding] = useState(false)
-
-  const today = getTodayDateString()
 
   const usedTags = useMemo(() => {
     const tagSet = new Set<string>()
@@ -115,6 +115,7 @@ export function TodoView({
             type="text"
             value={quickText}
             onChange={(e) => setQuickText(e.target.value)}
+            maxLength={10000}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) {
                 e.preventDefault()
@@ -257,6 +258,7 @@ export function TodoView({
             <TodoRow
               key={item.id}
               item={item}
+              today={today}
               collapseOnComplete={segment === 'incomplete'}
               onToggleComplete={onToggleTodo}
               onEdit={onEditTodo}

@@ -6,7 +6,7 @@
 GOOGLE_CLIENT_ID="your-google-client-id.apps.googleusercontent.com"
 GOOGLE_CLIENT_SECRET="your-google-client-secret"
 
-# 32-byte random secret used to encrypt refresh tokens with AES-GCM in HttpOnly cookies.
+# At least 32 characters (32-byte random secret) used to encrypt session cookies with AES-256-GCM.
 # Example generation command:
 #   openssl rand -base64 32
 COOKIE_SECRET="replace-with-32-byte-random-secret"

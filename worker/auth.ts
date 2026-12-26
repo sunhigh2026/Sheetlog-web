@@ -35,6 +35,7 @@ interface GoogleUserInfo {
 }
 
 export const SESSION_COOKIE_NAME = 'sheetlog_session'
+export const SESSION_HINT_COOKIE_NAME = 'sheetlog_auth_hint'
 export const OAUTH_STATE_COOKIE_NAME = 'sheetlog_oauth_state'
 export const GOOGLE_OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
@@ -46,6 +47,12 @@ export const GOOGLE_OAUTH_SCOPES = [
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 180 // 180 days (>= 30 days for PWA persistence)
 const STATE_MAX_AGE_MS = 10 * 60 * 1000 // 10 minutes
 const TOKEN_REFRESH_BUFFER_MS = 60 * 1000 // Refresh 60s before expiry
+const MAX_SESSION_COOKIE_BYTES = 3800 // Safe margin under 4096B browser cookie limit
+export const MIN_COOKIE_SECRET_LENGTH = 32
+
+export function isValidCookieSecret(secret: string | undefined): secret is string {
+  return typeof secret === 'string' && secret.trim().length >= MIN_COOKIE_SECRET_LENGTH
+}
 
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
@@ -74,6 +81,9 @@ async function deriveAesKey(secret: string): Promise<CryptoKey> {
 }
 
 export async function encryptJson<T>(secret: string, payload: T): Promise<string> {
+  if (!isValidCookieSecret(secret)) {
+    throw new Error(`COOKIE_SECRET must be at least ${MIN_COOKIE_SECRET_LENGTH} characters`)
+  }
   const key = await deriveAesKey(secret)
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const plaintext = textEncoder.encode(JSON.stringify(payload))
@@ -84,6 +94,9 @@ export async function encryptJson<T>(secret: string, payload: T): Promise<string
 }
 
 export async function decryptJson<T>(secret: string, token: string): Promise<T | null> {
+  if (!isValidCookieSecret(secret)) {
+    return null
+  }
   try {
     const parts = token.split('.')
     if (parts.length !== 2) return null
@@ -141,23 +154,93 @@ export function serializeCookie(
     secure: boolean
     path?: string
     sameSite?: 'Lax' | 'Strict' | 'None'
+    httpOnly?: boolean
   },
 ): string {
   const segments = [
     `${name}=${encodeURIComponent(value)}`,
     `Path=${options.path ?? '/'}`,
     `Max-Age=${options.maxAge}`,
-    'HttpOnly',
-    `SameSite=${options.sameSite ?? 'Lax'}`,
   ]
+  if (options.httpOnly !== false) {
+    segments.push('HttpOnly')
+  }
+  segments.push(`SameSite=${options.sameSite ?? 'Lax'}`)
   if (options.secure) {
     segments.push('Secure')
   }
   return segments.join('; ')
 }
 
-export function clearCookieHeader(name: string, secure: boolean): string {
-  return serializeCookie(name, '', { maxAge: 0, secure })
+export function serializeHintCookie(value: string, maxAge: number, secure: boolean): string {
+  return serializeCookie(SESSION_HINT_COOKIE_NAME, value, {
+    maxAge,
+    secure,
+    httpOnly: false,
+  })
+}
+
+export async function serializeSessionCookie(
+  secret: string,
+  session: SessionPayload,
+  secure: boolean,
+): Promise<string> {
+  const fullCookie = serializeCookie(SESSION_COOKIE_NAME, await encryptJson(secret, session), {
+    maxAge: SESSION_MAX_AGE_SECONDS,
+    secure,
+  })
+  if (textEncoder.encode(fullCookie).length <= MAX_SESSION_COOKIE_BYTES) {
+    return fullCookie
+  }
+
+  const withoutPicture: SessionPayload = {
+    accessToken: session.accessToken,
+    accessTokenExpiresAt: session.accessTokenExpiresAt,
+    refreshToken: session.refreshToken,
+    email: session.email,
+    name: session.name,
+  }
+  const mediumCookie = serializeCookie(
+    SESSION_COOKIE_NAME,
+    await encryptJson(secret, withoutPicture),
+    { maxAge: SESSION_MAX_AGE_SECONDS, secure },
+  )
+  if (textEncoder.encode(mediumCookie).length <= MAX_SESSION_COOKIE_BYTES) {
+    return mediumCookie
+  }
+
+  const minimalSession: SessionPayload = {
+    accessToken: session.accessToken,
+    accessTokenExpiresAt: session.accessTokenExpiresAt,
+    refreshToken: session.refreshToken,
+    email: session.email,
+  }
+  return serializeCookie(SESSION_COOKIE_NAME, await encryptJson(secret, minimalSession), {
+    maxAge: SESSION_MAX_AGE_SECONDS,
+    secure,
+  })
+}
+
+export function clearCookieHeader(name: string, secure: boolean, httpOnly = true): string {
+  return serializeCookie(name, '', { maxAge: 0, secure, httpOnly })
+}
+
+function clearSessionCookieHeaders(secure: boolean): string[] {
+  return [
+    clearCookieHeader(SESSION_COOKIE_NAME, secure, true),
+    clearCookieHeader(SESSION_HINT_COOKIE_NAME, secure, false),
+  ]
+}
+
+async function buildSessionSetCookies(
+  secret: string,
+  session: SessionPayload,
+  secure: boolean,
+): Promise<string[]> {
+  return [
+    await serializeSessionCookie(secret, session, secure),
+    serializeHintCookie('1', SESSION_MAX_AGE_SECONDS, secure),
+  ]
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -169,14 +252,50 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-export function isSameOrigin(request: Request): boolean {
+/**
+ * Fail-closed same-origin check for state-changing endpoints (POST/PUT/PATCH/DELETE).
+ * Checks Sec-Fetch-Site when present, and requires Origin or Referer to match the request origin.
+ */
+export function isSameOriginMutation(request: Request): boolean {
+  const expectedOrigin = new URL(request.url).origin
+  const secFetchSite = request.headers.get('Sec-Fetch-Site')
+  if (secFetchSite && secFetchSite !== 'same-origin') {
+    return false
+  }
+
+  const origin = request.headers.get('Origin')
+  if (origin) {
+    return origin === expectedOrigin
+  }
+
+  const referer = request.headers.get('Referer')
+  if (referer) {
+    try {
+      return new URL(referer).origin === expectedOrigin
+    } catch {
+      return false
+    }
+  }
+
+  return false
+}
+
+/**
+ * Same-origin check for authenticated GET API endpoints.
+ * Blocks top-level cross-site navigations and mismatched Origin / Sec-Fetch-Site headers.
+ */
+export function isSameOriginApiGet(request: Request): boolean {
   const url = new URL(request.url)
+  const secFetchMode = request.headers.get('Sec-Fetch-Mode')
+  if (secFetchMode === 'navigate') {
+    return false
+  }
   const origin = request.headers.get('Origin')
   if (origin && origin !== url.origin) {
     return false
   }
   const secFetchSite = request.headers.get('Sec-Fetch-Site')
-  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+  if (secFetchSite && secFetchSite !== 'same-origin') {
     return false
   }
   return true
@@ -194,12 +313,20 @@ export function jsonResponse(
 }
 
 export function hasAuthConfig(env: Partial<Env>): env is Env {
-  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.COOKIE_SECRET)
+  return Boolean(
+    env.GOOGLE_CLIENT_ID?.trim() &&
+      env.GOOGLE_CLIENT_SECRET?.trim() &&
+      isValidCookieSecret(env.COOKIE_SECRET),
+  )
 }
 
 export type SessionResolution =
-  | { ok: true; session: SessionPayload; setCookie?: string }
-  | { ok: false; reason: 'unconfigured' | 'missing' | 'expired' | 'refresh_failed'; clearCookie?: string }
+  | { ok: true; session: SessionPayload; setCookies?: string[] }
+  | {
+      ok: false
+      reason: 'unconfigured' | 'missing' | 'expired' | 'refresh_failed'
+      clearCookies?: string[]
+    }
 
 export async function resolveValidSession(
   request: Request,
@@ -222,7 +349,7 @@ export async function resolveValidSession(
     return {
       ok: false,
       reason: 'expired',
-      clearCookie: clearCookieHeader(SESSION_COOKIE_NAME, secure),
+      clearCookies: clearSessionCookieHeaders(secure),
     }
   }
 
@@ -261,7 +388,7 @@ export async function resolveValidSession(
       return {
         ok: false,
         reason: 'expired',
-        clearCookie: clearCookieHeader(SESSION_COOKIE_NAME, secure),
+        clearCookies: clearSessionCookieHeaders(secure),
       }
     }
     return { ok: false, reason: 'refresh_failed' }
@@ -276,13 +403,8 @@ export async function resolveValidSession(
     picture: session.picture,
   }
 
-  const encryptedUpdated = await encryptJson(env.COOKIE_SECRET, updatedSession)
-  const setCookie = serializeCookie(SESSION_COOKIE_NAME, encryptedUpdated, {
-    maxAge: SESSION_MAX_AGE_SECONDS,
-    secure,
-  })
-
-  return { ok: true, session: updatedSession, setCookie }
+  const setCookies = await buildSessionSetCookies(env.COOKIE_SECRET, updatedSession, secure)
+  return { ok: true, session: updatedSession, setCookies }
 }
 
 export async function handleLogin(request: Request, env: Env): Promise<Response> {
@@ -383,17 +505,22 @@ export async function handleCallback(request: Request, env: Env): Promise<Respon
     code_verifier: savedState.codeVerifier,
   })
 
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: tokenParams.toString(),
-  })
-
-  if (!tokenRes.ok) {
+  let tokenRes: Response
+  let tokenData: GoogleTokenResponse
+  try {
+    tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: tokenParams.toString(),
+    })
+    if (!tokenRes.ok) {
+      return redirectWithCleanup('token_exchange_failed')
+    }
+    tokenData = (await tokenRes.json()) as GoogleTokenResponse
+  } catch {
     return redirectWithCleanup('token_exchange_failed')
   }
 
-  const tokenData = (await tokenRes.json()) as GoogleTokenResponse
   if (!tokenData.access_token) {
     return redirectWithCleanup('token_exchange_failed')
   }
@@ -435,19 +562,15 @@ export async function handleCallback(request: Request, env: Env): Promise<Respon
     picture: userInfo.picture,
   }
 
-  const encryptedSession = await encryptJson(env.COOKIE_SECRET, sessionPayload)
+  const setCookies = await buildSessionSetCookies(env.COOKIE_SECRET, sessionPayload, secure)
 
   const headers = new Headers()
   headers.set('Location', `${url.origin}/app?auth=connected`)
   headers.set('Cache-Control', 'no-store, private')
   headers.append('Set-Cookie', clearCookieHeader(OAUTH_STATE_COOKIE_NAME, secure))
-  headers.append(
-    'Set-Cookie',
-    serializeCookie(SESSION_COOKIE_NAME, encryptedSession, {
-      maxAge: SESSION_MAX_AGE_SECONDS,
-      secure,
-    }),
-  )
+  for (const cookie of setCookies) {
+    headers.append('Set-Cookie', cookie)
+  }
 
   return new Response(null, { status: 302, headers })
 }
@@ -456,8 +579,8 @@ export async function handleMe(request: Request, env: Env): Promise<Response> {
   const resolution = await resolveValidSession(request, env)
   if (!resolution.ok) {
     const headers = new Headers()
-    if (resolution.clearCookie) {
-      headers.append('Set-Cookie', resolution.clearCookie)
+    for (const cookie of resolution.clearCookies ?? []) {
+      headers.append('Set-Cookie', cookie)
     }
     return jsonResponse(
       {
@@ -472,8 +595,8 @@ export async function handleMe(request: Request, env: Env): Promise<Response> {
   }
 
   const headers = new Headers()
-  if (resolution.setCookie) {
-    headers.append('Set-Cookie', resolution.setCookie)
+  for (const cookie of resolution.setCookies ?? []) {
+    headers.append('Set-Cookie', cookie)
   }
 
   return jsonResponse(
@@ -491,8 +614,12 @@ export async function handleMe(request: Request, env: Env): Promise<Response> {
   )
 }
 
-export async function handleLogout(request: Request, env: Env): Promise<Response> {
-  if (!isSameOrigin(request)) {
+export async function handleLogout(
+  request: Request,
+  env: Env,
+  ctx?: ExecutionContext,
+): Promise<Response> {
+  if (!isSameOriginMutation(request)) {
     return jsonResponse({ error: 'forbidden_origin' }, 403)
   }
 
@@ -500,23 +627,27 @@ export async function handleLogout(request: Request, env: Env): Promise<Response
   const cookies = parseCookies(request.headers.get('Cookie'))
   const encryptedSession = cookies[SESSION_COOKIE_NAME]
 
-  if (encryptedSession && env.COOKIE_SECRET) {
+  if (encryptedSession && isValidCookieSecret(env.COOKIE_SECRET)) {
     const session = await decryptJson<SessionPayload>(env.COOKIE_SECRET, encryptedSession)
-    if (session?.refreshToken) {
-      try {
-        await fetch('https://oauth2.googleapis.com/revoke', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ token: session.refreshToken }).toString(),
-        })
-      } catch {
-        // Ignore revocation transport errors
+    const tokenToRevoke = session?.refreshToken || session?.accessToken
+    if (tokenToRevoke) {
+      const revokePromise = fetch('https://oauth2.googleapis.com/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: tokenToRevoke }).toString(),
+      }).catch(() => undefined)
+      if (ctx) {
+        ctx.waitUntil(revokePromise)
+      } else {
+        await revokePromise
       }
     }
   }
 
   const headers = new Headers()
-  headers.append('Set-Cookie', clearCookieHeader(SESSION_COOKIE_NAME, secure))
+  for (const cookie of clearSessionCookieHeaders(secure)) {
+    headers.append('Set-Cookie', cookie)
+  }
   headers.append('Set-Cookie', clearCookieHeader(OAUTH_STATE_COOKIE_NAME, secure))
 
   return jsonResponse({ ok: true }, 200, headers)

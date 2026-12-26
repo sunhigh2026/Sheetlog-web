@@ -19,11 +19,16 @@ export interface AuthMeResponse {
 export interface PullYearPayload {
   year: number
   records: SyncRecord[]
-  spreadsheetId: string
-  spreadsheetUrl: string
-  folderId: string
-  folderUrl: string
+  spreadsheetId: string | null
+  spreadsheetUrl: string | null
+  folderId: string | null
+  folderUrl: string | null
   syncedAt: string
+}
+
+export function hasAuthHintCookie(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.cookie.split(';').some((part) => part.trim() === 'sheetlog_auth_hint=1')
 }
 
 export class SyncApiError extends Error {
@@ -62,6 +67,13 @@ function mapErrorStatus(status: number, code?: string, serverMessage?: string): 
       'auth_expired',
       serverMessage || 'Googleアカウントの認証期限が切れました。設定から再連携してください。',
       401,
+    )
+  }
+  if (status === 413 || code === 'payload_too_large') {
+    return new SyncApiError(
+      'network',
+      serverMessage || '送信データサイズが上限（1MB）を超えています。',
+      413,
     )
   }
   if (code === 'quota') {

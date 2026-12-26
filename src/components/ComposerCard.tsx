@@ -15,6 +15,7 @@ interface ComposerCardProps {
   availableTags: string[]
   initialDate?: string
   initialMode?: ComposeMode
+  onResetDate?: () => void
   onAddCustomTag: (tag: string) => void
   onSubmitDiary: (data: {
     date: string
@@ -36,6 +37,7 @@ export function ComposerCard({
   availableTags,
   initialDate,
   initialMode = 'diary',
+  onResetDate,
   onAddCustomTag,
   onSubmitDiary,
   onSubmitTodo,
@@ -123,6 +125,7 @@ export function ComposerCard({
     setTime(now.time)
     setIsManualTime(false)
     setDatePopoverOpen(false)
+    onResetDate?.()
   }
 
   const toggleTag = (tag: string) => {
@@ -301,6 +304,7 @@ export function ComposerCard({
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={handleKeyDown}
           rows={3}
+          maxLength={10000}
           placeholder={
             mode === 'diary'
               ? 'いま思いついたことを書く…'

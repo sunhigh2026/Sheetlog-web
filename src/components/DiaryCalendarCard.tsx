@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { DiaryEntry, MoodLevel } from '../types/sheetlog'
-import { getCalendarGrid, getDaysInMonth, getTodayDateString } from '../utils/date'
+import { getCalendarGrid, getDaysInMonth } from '../utils/date'
 import { MoodIcon } from './MoodIcons'
 
 interface DiaryCalendarCardProps {
   diary: DiaryEntry[]
+  today: string
   selectedDate: string | null
   viewYear: number
   viewMonth: number // 0-indexed
@@ -40,6 +41,7 @@ function getRepresentativeMood(entries: DiaryEntry[]): MoodLevel {
 
 export function DiaryCalendarCard({
   diary,
+  today,
   selectedDate,
   viewYear,
   viewMonth,
@@ -48,7 +50,6 @@ export function DiaryCalendarCard({
   onSelectEmptyDate,
 }: DiaryCalendarCardProps) {
   const [expanded, setExpanded] = useState(true)
-  const today = getTodayDateString()
   const todayYear = Number(today.slice(0, 4))
   const todayMonth = Number(today.slice(5, 7)) - 1
   const isCurrentMonth = viewYear === todayYear && viewMonth === todayMonth

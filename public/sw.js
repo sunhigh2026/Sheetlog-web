@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheetlog-shell-v2'
+const CACHE_NAME = 'sheetlog-shell-v3'
 const SHELL_ASSETS = ['/', '/app', '/index.html', '/manifest.json', '/favicon.svg']
 
 self.addEventListener('install', (event) => {
@@ -31,11 +31,16 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)).catch(() => {})
+          if (response.ok) {
+            const copy = response.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)).catch(() => {})
+          }
           return response
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(async () => {
+          const cached = (await caches.match('/index.html')) || (await caches.match('/'))
+          return cached || Response.error()
+        }),
     )
     return
   }
@@ -51,7 +56,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response
         })
-        .catch(() => cached)
+        .catch(() => cached || Response.error())
 
       return cached || networkFetch
     }),
