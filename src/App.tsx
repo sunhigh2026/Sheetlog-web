@@ -100,10 +100,11 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     showToast('ToDoを削除しました')
   }
 
-  const handleSelectEmptyDateForCompose = (date: string) => {
+  const handleComposeForDate = (date: string) => {
     setComposerInitialDate(date)
     setComposerKey((k) => k + 1)
     setActiveTab('home')
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   const handleSubmitDiaryFromHome = async (
@@ -210,7 +211,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             availableTags={sheetLog.allTags}
             onEditDiary={setEditingDiary}
             onDeleteDiary={handleDeleteDiary}
-            onSelectEmptyDateForCompose={handleSelectEmptyDateForCompose}
+            onComposeForDate={handleComposeForDate}
             onRequestLoadYear={(y) => void sheetLog.loadYearIfConnected(y)}
             onNotify={(text) => showToast(text)}
           />

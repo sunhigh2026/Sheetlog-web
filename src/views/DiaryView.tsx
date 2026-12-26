@@ -15,7 +15,7 @@ interface DiaryViewProps {
   availableTags: string[]
   onEditDiary: (entry: DiaryEntry) => void
   onDeleteDiary: (id: string) => void
-  onSelectEmptyDateForCompose: (date: string) => void
+  onComposeForDate: (date: string) => void
   onRequestLoadYear: (year: number) => void
   onNotify: (text: string) => void
 }
@@ -26,7 +26,7 @@ export function DiaryView({
   availableTags,
   onEditDiary,
   onDeleteDiary,
-  onSelectEmptyDateForCompose,
+  onComposeForDate,
   onRequestLoadYear,
   onNotify,
 }: DiaryViewProps) {
@@ -225,7 +225,7 @@ export function DiaryView({
           onSelectFilledDate={(date) =>
             setSelectedDate((prev) => (prev === date ? null : date))
           }
-          onSelectEmptyDate={onSelectEmptyDateForCompose}
+          onSelectEmptyDate={onComposeForDate}
         />
 
         {/* Search + Mood + Tag Filters */}
@@ -332,18 +332,46 @@ export function DiaryView({
         )}
 
         {groupedByDate.length === 0 ? (
-          <p className="py-12 text-center text-[13.5px] text-[#9A978F]">
-            {diary.length === 0
-              ? 'まだ日記の記録がありません'
-              : '条件に一致する日記が見つかりませんでした'}
-          </p>
+          <div className="py-12 text-center">
+            <p className="text-[13.5px] text-[#9A978F]">
+              {diary.length === 0
+                ? 'まだ日記の記録がありません'
+                : '条件に一致する日記が見つかりませんでした'}
+            </p>
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => onComposeForDate(selectedDate)}
+                className="mt-3 inline-flex h-8 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-3.5 text-[12px] font-medium text-[#5B7B6F] transition-colors hover:border-[#5B7B6F]/45 hover:bg-[#F1F5F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
+              >
+                <span aria-hidden="true">+</span>
+                <span>{formatDisplayDate(selectedDate)}に日記を追加</span>
+              </button>
+            )}
+          </div>
         ) : (
           <div className="space-y-6">
             {groupedByDate.map((group) => (
               <section key={group.date} aria-label={group.date}>
-                <h2 className="mb-2.5 px-1 text-[12px] font-medium tracking-[0.03em] text-[#8A877F]">
-                  {formatDisplayDate(group.date, true)}
-                </h2>
+                <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-baseline gap-2">
+                    <h2 className="text-[12.5px] font-medium tracking-[0.03em] text-[#78756E]">
+                      {formatDisplayDate(group.date, true)}
+                    </h2>
+                    <span className="text-[11.5px] tabular-nums text-[#A5A29A]">
+                      （{group.entries.length}件）
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onComposeForDate(group.date)}
+                    aria-label={`${formatDisplayDate(group.date, true)}に日記を追加`}
+                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-2.5 text-[11.5px] font-medium text-[#5B7B6F] transition-colors hover:border-[#5B7B6F]/45 hover:bg-[#F1F5F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
+                  >
+                    <span aria-hidden="true">+</span>
+                    <span>追加</span>
+                  </button>
+                </div>
                 <div className="space-y-3">
                   {group.entries.map((entry) => (
                     <DiaryCard
