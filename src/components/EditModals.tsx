@@ -1,0 +1,323 @@
+import { useState } from 'react'
+import {
+  MOOD_LIST,
+  type DiaryEntry,
+  type MoodLevel,
+  type TodoItem,
+  type TodoPriority,
+} from '../types/sheetlog'
+import { MoodIcon } from './MoodIcons'
+
+interface EditDiaryModalProps {
+  entry: DiaryEntry
+  availableTags: string[]
+  onSave: (patch: {
+    date: string
+    time: string
+    mood: MoodLevel
+    tags: string[]
+    body: string
+  }) => Promise<void>
+  onClose: () => void
+}
+
+export function EditDiaryModal({
+  entry,
+  availableTags,
+  onSave,
+  onClose,
+}: EditDiaryModalProps) {
+  const [date, setDate] = useState(entry.date)
+  const [time, setTime] = useState(entry.time)
+  const [mood, setMood] = useState<MoodLevel>(entry.mood)
+  const [tags, setTags] = useState<string[]>(entry.tags)
+  const [body, setBody] = useState(entry.body)
+  const [saving, setSaving] = useState(false)
+
+  const toggleTag = (tag: string) => {
+    setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
+  }
+
+  const handleSave = async () => {
+    if (!body.trim() || saving) return
+    setSaving(true)
+    try {
+      await onSave({ date, time, mood, tags, body: body.trim() })
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const tagPool = Array.from(new Set([...availableTags, ...tags]))
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#232220]/30 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="日記を編集"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="paper-card w-full max-w-[520px] rounded-2xl p-5 shadow-lg">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-semibold text-[#232220]">日記を編集</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-[#A5A29A] hover:bg-[#F4F3EE] hover:text-[#232220]"
+            aria-label="閉じる"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] px-2.5 py-1.5 text-[13px] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+          />
+          <input
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className="rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] px-2.5 py-1.5 text-[13px] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+          />
+        </div>
+
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          rows={5}
+          className="mt-3 w-full resize-y rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] p-3 text-[14.5px] leading-[1.7] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+        />
+
+        <div className="mt-3 grid grid-cols-5 gap-1.5">
+          {MOOD_LIST.map((m) => {
+            const selected = mood === m.level
+            return (
+              <button
+                key={m.level}
+                type="button"
+                onClick={() => setMood(m.level)}
+                className={`flex flex-col items-center gap-1 rounded-xl border py-2 text-[10.5px] transition-colors ${
+                  selected
+                    ? m.level === 5
+                      ? 'border-[#F0D5C2] bg-[#FDF0E6] font-medium text-[#B8643F]'
+                      : 'border-[#5B7B6F]/45 bg-[#EEF3F1] font-medium text-[#232220]'
+                    : 'border-transparent bg-[#FAF9F6] text-[#A5A29A]'
+                }`}
+              >
+                <MoodIcon level={m.level} size={19} active={selected} />
+                <span>{m.label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {tagPool.map((tag) => {
+            const active = tags.includes(tag)
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => toggleTag(tag)}
+                className={`rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors ${
+                  active
+                    ? 'border-[#5B7B6F] bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                    : 'border-[#E6E4DD] bg-white text-[#78756E]'
+                }`}
+              >
+                #{tag}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[#E6E4DD] px-4 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F6]"
+          >
+            キャンセル
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={!body.trim() || saving}
+            className="rounded-xl bg-[#232220] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#363532] disabled:bg-[#C9C6BE]"
+          >
+            {saving ? '保存中…' : '保存する'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface EditTodoModalProps {
+  item: TodoItem
+  availableTags: string[]
+  onSave: (patch: {
+    content: string
+    priority: TodoPriority
+    dueDate: string
+    tags: string[]
+  }) => Promise<void>
+  onClose: () => void
+}
+
+export function EditTodoModal({
+  item,
+  availableTags,
+  onSave,
+  onClose,
+}: EditTodoModalProps) {
+  const [content, setContent] = useState(item.content)
+  const [priority, setPriority] = useState<TodoPriority>(item.priority)
+  const [dueDate, setDueDate] = useState(item.dueDate === 'なし' ? '' : item.dueDate)
+  const [tags, setTags] = useState<string[]>(item.tags)
+  const [saving, setSaving] = useState(false)
+
+  const toggleTag = (tag: string) => {
+    setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
+  }
+
+  const handleSave = async () => {
+    if (!content.trim() || saving) return
+    setSaving(true)
+    try {
+      await onSave({
+        content: content.trim(),
+        priority,
+        dueDate: dueDate || 'なし',
+        tags,
+      })
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const tagPool = Array.from(new Set([...availableTags, ...tags]))
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#232220]/30 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="ToDoを編集"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="paper-card w-full max-w-[480px] rounded-2xl p-5 shadow-lg">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-semibold text-[#232220]">ToDoを編集</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-[#A5A29A] hover:bg-[#F4F3EE] hover:text-[#232220]"
+            aria-label="閉じる"
+          >
+            ✕
+          </button>
+        </div>
+
+        <textarea
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          rows={3}
+          className="mt-3 w-full resize-none rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] p-3 text-[14.5px] leading-[1.6] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+        />
+
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[12px] text-[#78756E]">優先</span>
+            <div className="inline-flex rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] p-0.5">
+              {(['Normal', 'Must'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPriority(p)}
+                  className={`rounded-md px-2.5 py-0.5 text-[12px] font-medium ${
+                    priority === p
+                      ? p === 'Must'
+                        ? 'bg-[#FBF1EC] text-[#B26045]'
+                        : 'bg-white text-[#232220] shadow-xs'
+                      : 'text-[#A5A29A]'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[12px] text-[#78756E]">期限</span>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] px-2 py-1 text-[12px] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+            />
+            {dueDate && (
+              <button
+                type="button"
+                onClick={() => setDueDate('')}
+                className="text-[11.5px] text-[#78756E] hover:text-[#232220]"
+              >
+                クリア
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {tagPool.map((tag) => {
+            const active = tags.includes(tag)
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => toggleTag(tag)}
+                className={`rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors ${
+                  active
+                    ? 'border-[#5B7B6F] bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                    : 'border-[#E6E4DD] bg-white text-[#78756E]'
+                }`}
+              >
+                #{tag}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[#E6E4DD] px-4 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F6]"
+          >
+            キャンセル
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={!content.trim() || saving}
+            className="rounded-xl bg-[#232220] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#363532] disabled:bg-[#C9C6BE]"
+          >
+            {saving ? '保存中…' : '保存する'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

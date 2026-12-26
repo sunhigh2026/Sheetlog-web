@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --paper-bg: #F7F6F2;
+    --card-bg: #FFFFFF;
+    --hairline: #E6E3DA;
+    --divider: #F0EEE7;
+    --ink-primary: #232220;
+    --ink-secondary: #78756E;
+    --ink-muted: #A5A29A;
+    --ink-placeholder: #B0ADA5;
+    --sage: #5B7B6F;
+    --sage-soft: #EEF3F1;
+    --peach-soft: #FDF0E6;
+  }
+
+  html {
+    background-color: var(--paper-bg);
+    color: var(--ink-primary);
+    font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--paper-bg);
+    color: var(--ink-primary);
+    font-feature-settings: "palt" 1;
+  }
+}
+
+.font-brand {
+  font-family: 'Playfair Display', 'Noto Serif JP', Georgia, serif;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.font-serif-jp {
+  font-family: 'Noto Serif JP', 'Playfair Display', Georgia, serif;
+}
+
+/* Editorial paper card: crisp 16px corners, ultra-fine border, virtually flat */
+.paper-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E6E3DA;
+  border-radius: 16px;
+}
+
+/* Fountain pen left-to-right strikethrough (260ms) - works on single & multi-line text */
+.fountain-strike {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 54%;
+  background-size: 0% 1.35px;
+  transition:
+    background-size 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 240ms ease;
+}
+
+.fountain-strike-active {
+  background-size: 100% 1.35px;
+  color: #A5A29A;
+}
+
+/* Checkmark stroke-draw animation */
+@keyframes checkDraw {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.check-stroke-animate {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 0;
+  animation: checkDraw 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Must-task delicate micro-dot burst around checkbox (7 dots) */
+@keyframes mustDotBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--dot-angle)) translateY(0) scale(0.4);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--dot-angle)) translateY(-16px) scale(0.95);
+  }
+}
+
+.must-burst-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: mustDotBurst 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Smooth height collapse after 600ms linger */
+.collapse-wrapper {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 280ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 220ms ease,
+    margin 280ms ease;
+}
+
+.collapse-wrapper-closed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.collapse-inner {
+  overflow: hidden;
+}
+
+/* Subtle voice pulse */
+@keyframes softPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+}
+
+.voice-pulse {
+  animation: softPulse 1.4s ease-in-out infinite;
+}
+
+/* Hide scrollbars cleanly for horizontal tag strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

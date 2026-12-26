@@ -1,0 +1,12 @@
+# Google Cloud Console OAuth 2.0 Web Application credentials
+# Authorized redirect URIs must include:
+#   http://localhost:8787/api/auth/callback (local `npm run dev:worker` / `wrangler dev`)
+#   http://localhost:5173/api/auth/callback (optional: Vite `npm run dev` + `/api` proxy)
+#   https://<worker-name>.<account-subdomain>.workers.dev/api/auth/callback (production Cloudflare Workers)
+GOOGLE_CLIENT_ID="your-google-client-id.apps.googleusercontent.com"
+GOOGLE_CLIENT_SECRET="your-google-client-secret"
+
+# 32-byte random secret used to encrypt refresh tokens with AES-GCM in HttpOnly cookies.
+# Example generation command:
+#   openssl rand -base64 32
+COOKIE_SECRET="replace-with-32-byte-random-secret"
