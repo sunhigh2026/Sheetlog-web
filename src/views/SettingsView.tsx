@@ -1,18 +1,32 @@
 import { useState } from 'react'
-import type { AuthUser, DriveCacheIds, SyncError } from '../types/sheetlog'
+import { PwaSettingsCard } from '../components/PwaInstallGuide'
+import type { AppRoute } from '../hooks/usePathname'
+import type { AuthUser, SyncError } from '../types/sheetlog'
+
+interface PwaState {
+  isStandalone: boolean
+  isIosSafari: boolean
+  isDesktop: boolean
+  canPromptInstall: boolean
+  triggerInstall: () => Promise<boolean>
+}
 
 interface SettingsViewProps {
   user: AuthUser | null
-  driveIds: DriveCacheIds
+  spreadsheetUrl: string | null
+  folderUrl: string | null
   lastSyncedAt: string | null
   isSyncing: boolean
+  pendingCount: number
   syncError: SyncError | null
   diaryCount: number
   todoCount: number
+  pwa: PwaState
   onConnectGoogle: () => void
   onDisconnectGoogle: () => Promise<void>
   onSyncNow: () => Promise<void>
   onClearError: () => void
+  onNavigate: (route: AppRoute) => void
 }
 
 function formatSyncTimestamp(iso: string | null): string {
@@ -46,37 +60,18 @@ function GoogleMarkIcon() {
   )
 }
 
-function FolderLineIcon() {
-  return (
-    <svg
-      width="17"
-      height="17"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0 text-[#78756E]"
-      aria-hidden="true"
-    >
-      <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4.2l1.8 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" />
-    </svg>
-  )
-}
-
 function SheetLineIcon() {
   return (
     <svg
-      width="17"
-      height="17"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0 text-[#78756E]"
+      className="shrink-0"
       aria-hidden="true"
     >
       <path d="M6.5 3.5h8l4 4v13a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 5 20.5V5A1.5 1.5 0 0 1 6.5 3.5Z" />
@@ -88,16 +83,20 @@ function SheetLineIcon() {
 
 export function SettingsView({
   user,
-  driveIds,
+  spreadsheetUrl,
+  folderUrl,
   lastSyncedAt,
   isSyncing,
+  pendingCount,
   syncError,
   diaryCount,
   todoCount,
+  pwa,
   onConnectGoogle,
   onDisconnectGoogle,
   onSyncNow,
   onClearError,
+  onNavigate,
 }: SettingsViewProps) {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
@@ -111,10 +110,6 @@ export function SettingsView({
       setDisconnecting(false)
     }
   }
-
-  const diaryYearEntries = Object.entries(driveIds.diaryFiles).sort((a, b) =>
-    b[0].localeCompare(a[0]),
-  )
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5">
@@ -151,7 +146,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onConnectGoogle}
-              className="mt-3 rounded-[10px] bg-[#232220] px-3.5 py-1.5 text-[12px] font-medium text-white hover:bg-[#363532]"
+              className="mt-3 rounded-[10px] bg-[#232220] px-3.5 py-1.5 text-[12px] font-medium text-white hover:bg-[#353431]"
             >
               Googleアカウントを再連携する
             </button>
@@ -159,7 +154,7 @@ export function SettingsView({
         </div>
       )}
 
-      {/* Google Account Connection */}
+      {/* Google Account & Sync Card */}
       <section className="paper-card px-5 py-5">
         <h2 className="text-[13px] font-medium text-[#232220]">Googleアカウント連携</h2>
 
@@ -194,10 +189,11 @@ export function SettingsView({
               <span>最終同期：{formatSyncTimestamp(lastSyncedAt)}</span>
               <span className="tabular-nums">
                 日記 {diaryCount}件 ・ ToDo {todoCount}件
+                {pendingCount > 0 ? `（未同期 ${pendingCount}）` : ''}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => void onSyncNow()}
@@ -221,20 +217,45 @@ export function SettingsView({
                   <path d="M21 3v5h-5" />
                   <path d="M3 21v-5h5" />
                 </svg>
-                <span>{isSyncing ? '同期中…' : '今すぐ再読み込み'}</span>
+                <span>{isSyncing ? '同期中…' : '今すぐ同期'}</span>
               </button>
 
+              {spreadsheetUrl && (
+                <a
+                  href={spreadsheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#D8D4CA] bg-white px-3.5 text-[13px] font-medium text-[#232220] transition-colors hover:bg-[#FAF9F5]"
+                >
+                  <SheetLineIcon />
+                  <span>Googleスプレッドシートを開く ↗</span>
+                </a>
+              )}
+
+              {folderUrl && (
+                <a
+                  href={folderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[12px] text-[#5B7B6F] hover:underline"
+                >
+                  フォルダを開く ↗
+                </a>
+              )}
+            </div>
+
+            <div className="border-t border-[#F0EEE7] pt-3">
               {!confirmDisconnect ? (
                 <button
                   type="button"
                   onClick={() => setConfirmDisconnect(true)}
-                  className="h-10 rounded-[10px] border border-[#E6E3DA] bg-white px-4 text-[13px] text-[#78756E] transition-colors hover:border-[#D9CFC8] hover:text-[#B26045]"
+                  className="text-[12.5px] text-[#8A877F] transition-colors hover:text-[#B85D4B]"
                 >
-                  連携を解除
+                  Google連携を解除する
                 </button>
               ) : (
-                <div className="flex w-full items-center justify-between gap-2 rounded-[10px] border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-2.5 text-[12px] text-[#8E5332]">
-                  <span>解除するとこの端末内のキャッシュが消去されます</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-2.5 text-[12px] text-[#8E5332]">
+                  <span>連携を解除しますか？（Googleドライブの記録はそのまま残ります）</span>
                   <div className="flex shrink-0 gap-1.5">
                     <button
                       type="button"
@@ -247,7 +268,7 @@ export function SettingsView({
                       type="button"
                       onClick={() => void handleDisconnect()}
                       disabled={disconnecting}
-                      className="rounded-md bg-[#B26045] px-2.5 py-1 font-medium text-white hover:bg-[#9C5138]"
+                      className="rounded-md bg-[#B85D4B] px-2.5 py-1 font-medium text-white hover:bg-[#A04E3E]"
                     >
                       {disconnecting ? '解除中…' : '解除する'}
                     </button>
@@ -262,7 +283,7 @@ export function SettingsView({
               現在は端末内のみで記録を保存しています。Googleアカウントを連携すると、ご自身のGoogleドライブへ自動保存され、スマートフォンやPCから同じ記録を開けます。
             </p>
             <p className="border-t border-[#F0EEE7] pt-3 text-[12px] leading-[1.7] text-[#8A877F]">
-              本文は開発者のサーバーを経由せず、ブラウザから直接Googleドライブへ保存されます。SheetLogが作成したファイル以外へはアクセスしません。
+              本文は開発者のサーバーには保存されません。SheetLogが作成した専用スプレッドシートのみにアクセスし、連携前に書いた記録も消さずに自動で統合されます。
             </p>
             <button
               type="button"
@@ -276,86 +297,8 @@ export function SettingsView({
         )}
       </section>
 
-      {/* Storage Folder Guide (monochrome 1.5px line icons, calm user-friendly copy) */}
-      <section className="paper-card px-5 py-5">
-        <h2 className="text-[13px] font-medium text-[#232220]">保存先について</h2>
-        <p className="mt-1.5 text-[13px] leading-[1.7] text-[#78756E]">
-          Googleドライブの「SheetLog」フォルダに自動保存されます。Android版 SheetLog をお使いの方も、そのまま同じ記録を共有できます。
-        </p>
-
-        <div className="mt-4 divide-y divide-[#F0EEE7] border-t border-[#F0EEE7]">
-          <div className="flex items-center justify-between gap-3 py-3">
-            <div className="flex items-center gap-3">
-              <FolderLineIcon />
-              <div>
-                <p className="text-[13px] font-medium text-[#232220]">SheetLog</p>
-                <p className="text-[11.5px] text-[#8A877F]">マイドライブ直下の専用フォルダ</p>
-              </div>
-            </div>
-            {driveIds.folderId && (
-              <a
-                href={`https://drive.google.com/drive/folders/${driveIds.folderId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 text-[12px] text-[#5B7B6F] hover:underline"
-              >
-                開く ↗
-              </a>
-            )}
-          </div>
-
-          <div className="flex items-start justify-between gap-3 py-3">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5">
-                <SheetLineIcon />
-              </div>
-              <div>
-                <p className="text-[13px] font-medium text-[#232220]">SheetLog YYYY</p>
-                <p className="text-[11.5px] text-[#8A877F]">
-                  年ごとに自動作成される日記スプレッドシート
-                </p>
-                {diaryYearEntries.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {diaryYearEntries.map(([year, id]) => (
-                      <a
-                        key={year}
-                        href={`https://docs.google.com/spreadsheets/d/${id}/edit`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11.5px] text-[#5B7B6F] hover:underline"
-                      >
-                        SheetLog {year} ↗
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 pt-3">
-            <div className="flex items-center gap-3">
-              <SheetLineIcon />
-              <div>
-                <p className="text-[13px] font-medium text-[#232220]">SheetLog ToDo</p>
-                <p className="text-[11.5px] text-[#8A877F]">
-                  ToDoをまとめて管理するスプレッドシート
-                </p>
-              </div>
-            </div>
-            {driveIds.todoFileId && (
-              <a
-                href={`https://docs.google.com/spreadsheets/d/${driveIds.todoFileId}/edit`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 text-[12px] text-[#5B7B6F] hover:underline"
-              >
-                開く ↗
-              </a>
-            )}
-          </div>
-        </div>
-      </section>
+      {/* OS-aware PWA Home Screen Install Card (hidden when already installed) */}
+      <PwaSettingsCard pwa={pwa} />
 
       {/* Quiet Tips */}
       <section className="paper-card px-5 py-5">
@@ -376,10 +319,47 @@ export function SettingsView({
             </kbd>{' '}
             を押すとそのまま記録できます。
           </li>
-          <li>ToDoにチェックを入れた直後は、もう一度タップすると取り消せます。</li>
-          <li>スマートフォンのブラウザメニューから「ホーム画面に追加」すると、アプリのように開けます。</li>
+          <li>日記やToDoのカードをタップすると、編集や相互変換（「ToDoへ変換」「日記へ変換」）ができます。</li>
+          <li>日記タブの「AI用にコピー」を使うと、GeminiやNotebookLMへそのまま貼って振り返れます。</li>
         </ul>
       </section>
+
+      {/* Legal & Operator links */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-1 text-[12px] text-[#9A978F]">
+        <div className="flex items-center gap-4">
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault()
+              onNavigate('/')
+            }}
+            className="hover:text-[#232220]"
+          >
+            トップページ
+          </a>
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              e.preventDefault()
+              onNavigate('/privacy')
+            }}
+            className="hover:text-[#232220]"
+          >
+            プライバシーポリシー
+          </a>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              e.preventDefault()
+              onNavigate('/terms')
+            }}
+            className="hover:text-[#232220]"
+          >
+            利用規約
+          </a>
+        </div>
+        <span>Hidapia Studio</span>
+      </div>
     </div>
   )
 }

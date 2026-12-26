@@ -39,16 +39,22 @@ function SyncBadge({
       showDotOnMobile: true,
     },
     synced: {
-      label: '同期完了',
+      label: '同期済み',
       dotClass: 'bg-[#5B7B6F]',
       textClass: 'text-[#5B7B6F]',
       showDotOnMobile: false,
     },
     unsynced: {
       label: '未同期あり',
-      dotClass: 'bg-[#C87A4B]',
-      textClass: 'text-[#A66037]',
+      dotClass: 'bg-[#C49245]',
+      textClass: 'text-[#9E722E]',
       showDotOnMobile: false,
+    },
+    offline: {
+      label: 'オフライン',
+      dotClass: 'bg-[#B85D4B]',
+      textClass: 'text-[#9A685D]',
+      showDotOnMobile: true,
     },
   }
 

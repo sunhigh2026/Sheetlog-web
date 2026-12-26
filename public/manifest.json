@@ -1,8 +1,8 @@
 {
   "name": "SheetLog",
   "short_name": "SheetLog",
-  "description": "紙とインクのミニマルな手帳体験。Googleスプレッドシートと共有する日記＆ToDo。",
-  "start_url": "/",
+  "description": "自分のGoogleスプレッドシートに自動で貯まる、無料の日記・ToDoアプリ。",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",

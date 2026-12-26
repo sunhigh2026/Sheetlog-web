@@ -1,5 +1,5 @@
-const CACHE_NAME = 'sheetlog-shell-v1'
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/favicon.svg']
+const CACHE_NAME = 'sheetlog-shell-v2'
+const SHELL_ASSETS = ['/', '/app', '/index.html', '/manifest.json', '/favicon.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -21,12 +21,12 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
 
   const url = new URL(request.url)
-  // Never cache OAuth relay endpoints or third-party APIs
+  // Never cache OAuth relay, sync API, or third-party APIs
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
     return
   }
 
-  // Navigation requests: network first with cached index fallback
+  // Navigation requests: network first with cached SPA shell fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)

@@ -9,6 +9,7 @@ import {
 import { formatSlashDate } from '../utils/date'
 import { DateTimePopover } from './DateTimePopover'
 import { MoodIcon } from './MoodIcons'
+import { DueDateChip, PriorityChip } from './TodoMetaChips'
 
 interface EditDiaryModalProps {
   entry: DiaryEntry
@@ -20,6 +21,8 @@ interface EditDiaryModalProps {
     tags: string[]
     body: string
   }) => Promise<void>
+  onDelete: (id: string) => void
+  onConvertToTodo: (entry: DiaryEntry) => Promise<void>
   onClose: () => void
 }
 
@@ -27,6 +30,8 @@ export function EditDiaryModal({
   entry,
   availableTags,
   onSave,
+  onDelete,
+  onConvertToTodo,
   onClose,
 }: EditDiaryModalProps) {
   const [date, setDate] = useState(entry.date)
@@ -53,11 +58,29 @@ export function EditDiaryModal({
     }
   }
 
+  const handleConvert = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await onConvertToTodo({
+        ...entry,
+        date,
+        time,
+        mood,
+        tags,
+        body: body.trim() || entry.body,
+      })
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const tagPool = Array.from(new Set([...availableTags, ...tags]))
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#232220]/30 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="日記を編集"
@@ -65,9 +88,9 @@ export function EditDiaryModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="paper-card w-full max-w-[520px] rounded-2xl p-5 shadow-lg">
+      <div className="paper-card popover-enter w-full max-w-[520px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[18px] sm:pb-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-[#232220]">日記を編集</h2>
+          <h2 className="text-[15px] font-medium text-[#232220]">日記を編集</h2>
           <button
             type="button"
             onClick={onClose}
@@ -85,38 +108,16 @@ export function EditDiaryModal({
             onClick={() => setDatePopoverOpen((v) => !v)}
             aria-expanded={datePopoverOpen}
             aria-haspopup="dialog"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DA] bg-[#FAF9F5] px-2.5 py-1.5 text-[13px] font-medium text-[#5B5852] transition-colors hover:border-[#CFCBC1] hover:text-[#232220] focus:outline-none"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DA] bg-[#FAF9F5] px-2.5 py-1.5 text-[13px] font-medium text-[#5B5852] transition-colors hover:border-[#CFCBC1] hover:text-[#232220]"
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="text-[#8A877F]"
-              aria-hidden="true"
-            >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-[#8A877F]">
               <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
               <path d="M8 3.5V6.5M16 3.5V6.5M3.5 10h17" />
             </svg>
             <span className="tabular-nums">
               {formatSlashDate(date)} {time}
             </span>
-            <svg
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className={`text-[#A5A29A] transition-transform ${datePopoverOpen ? 'rotate-180' : ''}`}
-              aria-hidden="true"
-            >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={`text-[#A5A29A] transition-transform ${datePopoverOpen ? 'rotate-180' : ''}`}>
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
@@ -136,10 +137,10 @@ export function EditDiaryModal({
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={5}
-          className="mt-3 w-full resize-y rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] p-3 text-[14.5px] leading-[1.7] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+          className="mt-3 w-full resize-y rounded-xl border border-[#E6E3DA] bg-[#FAF9F5] p-3 text-[14.5px] leading-[1.7] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
         />
 
-        <div className="mt-3 grid grid-cols-5 gap-1.5">
+        <div className="mt-3 grid grid-cols-5 gap-1">
           {MOOD_LIST.map((m) => {
             const selected = mood === m.level
             return (
@@ -147,15 +148,15 @@ export function EditDiaryModal({
                 key={m.level}
                 type="button"
                 onClick={() => setMood(m.level)}
-                className={`flex flex-col items-center gap-1 rounded-xl border py-2 text-[10.5px] transition-colors ${
+                className={`flex flex-col items-center gap-1 rounded-2xl py-2 text-[10.5px] transition-colors ${
                   selected
                     ? m.level === 5
-                      ? 'border-[#F0D5C2] bg-[#FDF0E6] font-medium text-[#B8643F]'
-                      : 'border-[#5B7B6F]/45 bg-[#EEF3F1] font-medium text-[#232220]'
-                    : 'border-transparent bg-[#FAF9F6] text-[#A5A29A]'
+                      ? 'bg-[#FDF0E6] font-medium text-[#B66843]'
+                      : 'bg-[#F3F1EB] font-medium text-[#232220]'
+                    : 'bg-transparent text-[#A5A29A] hover:bg-[#FAF9F5]'
                 }`}
               >
-                <MoodIcon level={m.level} size={19} active={selected} />
+                <MoodIcon level={m.level} size={20} active={selected} />
                 <span>{m.label}</span>
               </button>
             )
@@ -170,10 +171,10 @@ export function EditDiaryModal({
                 key={tag}
                 type="button"
                 onClick={() => toggleTag(tag)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors ${
+                className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[11.5px] transition-colors ${
                   active
-                    ? 'border-[#5B7B6F] bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                    : 'border-[#E6E4DD] bg-white text-[#78756E]'
+                    ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                    : 'border-[#E6E3DA] bg-white text-[#78756E]'
                 }`}
               >
                 #{tag}
@@ -182,22 +183,45 @@ export function EditDiaryModal({
           })}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-[#E6E4DD] px-4 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F6]"
-          >
-            キャンセル
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            disabled={!body.trim() || saving}
-            className="rounded-xl bg-[#232220] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#363532] disabled:bg-[#C9C6BE]"
-          >
-            {saving ? '保存中…' : '保存する'}
-          </button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EEE7] pt-3.5">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleConvert()}
+              disabled={saving}
+              className="rounded-lg border border-[#E6E3DA] bg-white px-2.5 py-1.5 text-[12px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
+            >
+              ToDoへ変換
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onDelete(entry.id)
+              }}
+              className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
+            >
+              削除
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#E6E3DA] px-3.5 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F5]"
+            >
+              キャンセル
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={!body.trim() || saving}
+              className="rounded-xl bg-[#232220] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
+            >
+              {saving ? '保存中…' : '保存する'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -209,10 +233,12 @@ interface EditTodoModalProps {
   availableTags: string[]
   onSave: (patch: {
     content: string
-    priority: TodoPriority
-    dueDate: string
+    priority: TodoPriority | null
+    dueDate: string | null
     tags: string[]
   }) => Promise<void>
+  onDelete: (id: string) => void
+  onConvertToDiary: (item: TodoItem) => Promise<void>
   onClose: () => void
 }
 
@@ -220,11 +246,13 @@ export function EditTodoModal({
   item,
   availableTags,
   onSave,
+  onDelete,
+  onConvertToDiary,
   onClose,
 }: EditTodoModalProps) {
   const [content, setContent] = useState(item.content)
-  const [priority, setPriority] = useState<TodoPriority>(item.priority)
-  const [dueDate, setDueDate] = useState(item.dueDate === 'なし' ? '' : item.dueDate)
+  const [priority, setPriority] = useState<TodoPriority | null>(item.priority ?? null)
+  const [dueDate, setDueDate] = useState<string | null>(item.dueDate ?? null)
   const [tags, setTags] = useState<string[]>(item.tags)
   const [saving, setSaving] = useState(false)
 
@@ -239,7 +267,24 @@ export function EditTodoModal({
       await onSave({
         content: content.trim(),
         priority,
-        dueDate: dueDate || 'なし',
+        dueDate,
+        tags,
+      })
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleConvert = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await onConvertToDiary({
+        ...item,
+        content: content.trim() || item.content,
+        priority,
+        dueDate,
         tags,
       })
       onClose()
@@ -252,7 +297,7 @@ export function EditTodoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#232220]/30 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#232220]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="ToDoを編集"
@@ -260,9 +305,9 @@ export function EditTodoModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="paper-card w-full max-w-[480px] rounded-2xl p-5 shadow-lg">
+      <div className="paper-card popover-enter w-full max-w-[480px] rounded-t-[24px] rounded-b-none p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[18px] sm:pb-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-[#232220]">ToDoを編集</h2>
+          <h2 className="text-[15px] font-medium text-[#232220]">ToDoを編集</h2>
           <button
             type="button"
             onClick={onClose}
@@ -277,50 +322,12 @@ export function EditTodoModal({
           value={content}
           onChange={(e) => setContent(e.target.value)}
           rows={3}
-          className="mt-3 w-full resize-none rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] p-3 text-[14.5px] leading-[1.6] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+          className="mt-3 w-full resize-none rounded-xl border border-[#E6E3DA] bg-[#FAF9F5] p-3 text-[14.5px] leading-[1.6] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
         />
 
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[12px] text-[#78756E]">優先</span>
-            <div className="inline-flex rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] p-0.5">
-              {(['Normal', 'Must'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPriority(p)}
-                  className={`rounded-md px-2.5 py-0.5 text-[12px] font-medium ${
-                    priority === p
-                      ? p === 'Must'
-                        ? 'bg-[#FBF1EC] text-[#B26045]'
-                        : 'bg-white text-[#232220] shadow-xs'
-                      : 'text-[#A5A29A]'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-[12px] text-[#78756E]">期限</span>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] px-2 py-1 text-[12px] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
-            />
-            {dueDate && (
-              <button
-                type="button"
-                onClick={() => setDueDate('')}
-                className="text-[11.5px] text-[#78756E] hover:text-[#232220]"
-              >
-                クリア
-              </button>
-            )}
-          </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <DueDateChip value={dueDate} onChange={setDueDate} />
+          <PriorityChip value={priority} onChange={setPriority} />
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -331,10 +338,10 @@ export function EditTodoModal({
                 key={tag}
                 type="button"
                 onClick={() => toggleTag(tag)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors ${
+                className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[11.5px] transition-colors ${
                   active
-                    ? 'border-[#5B7B6F] bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                    : 'border-[#E6E4DD] bg-white text-[#78756E]'
+                    ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                    : 'border-[#E6E3DA] bg-white text-[#78756E]'
                 }`}
               >
                 #{tag}
@@ -343,22 +350,45 @@ export function EditTodoModal({
           })}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-[#E6E4DD] px-4 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F6]"
-          >
-            キャンセル
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            disabled={!content.trim() || saving}
-            className="rounded-xl bg-[#232220] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#363532] disabled:bg-[#C9C6BE]"
-          >
-            {saving ? '保存中…' : '保存する'}
-          </button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EEE7] pt-3.5">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleConvert()}
+              disabled={saving}
+              className="rounded-lg border border-[#E6E3DA] bg-white px-2.5 py-1.5 text-[12px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
+            >
+              日記へ変換
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onDelete(item.id)
+              }}
+              className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
+            >
+              削除
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#E6E3DA] px-3.5 py-2 text-[13px] text-[#78756E] hover:bg-[#FAF9F5]"
+            >
+              キャンセル
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={!content.trim() || saving}
+              className="rounded-xl bg-[#232220] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
+            >
+              {saving ? '保存中…' : '保存する'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

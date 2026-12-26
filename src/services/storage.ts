@@ -1,12 +1,24 @@
-import { DEFAULT_TAGS, type DiaryEntry, type DriveCacheIds, type TodoItem } from '../types/sheetlog'
+import {
+  DEFAULT_TAGS,
+  normalizeDueDate,
+  normalizePriority,
+  type DiaryEntry,
+  type MoodLevel,
+  type SyncStatus,
+  type TodoItem,
+  type TodoStatus,
+} from '../types/sheetlog'
+import { generateUuid, getJapaneseWeekday, getYearFromDateString } from '../utils/date'
 
 const KEYS = {
   diary: 'sheetlog_diary_cache_v1',
   todo: 'sheetlog_todo_cache_v1',
   tags: 'sheetlog_tags_v1',
-  driveIds: 'sheetlog_drive_ids_v1',
+  spreadsheetUrl: 'sheetlog_spreadsheet_url_v1',
+  folderUrl: 'sheetlog_folder_url_v1',
   lastSyncedAt: 'sheetlog_last_synced_v1',
   wasConnected: 'sheetlog_was_connected_v1',
+  firstRecordTipDismissed: 'sheetlog_first_record_tip_dismissed_v1',
 } as const
 
 function safeReadJson<T>(key: string, fallback: T): T {
@@ -27,8 +39,43 @@ function safeWriteJson(key: string, value: unknown): void {
   }
 }
 
+function normalizeSyncStatus(raw: unknown): SyncStatus {
+  if (raw === 'synced' || raw === 'pending' || raw === 'deleted') return raw
+  if (raw === 'pending_delete') return 'deleted'
+  return 'pending'
+}
+
+function normalizeMood(raw: unknown): MoodLevel {
+  const n = Number(raw)
+  if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5) return n
+  return 3
+}
+
 export function loadCachedDiary(): DiaryEntry[] {
-  return safeReadJson<DiaryEntry[]>(KEYS.diary, [])
+  const rawList = safeReadJson<Array<Record<string, unknown>>>(KEYS.diary, [])
+  if (!Array.isArray(rawList)) return []
+  const nowIso = new Date().toISOString()
+
+  return rawList
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const date = String(item.date ?? '').trim() || nowIso.slice(0, 10)
+      const time = String(item.time ?? '').trim() || '00:00'
+      const rawTags = Array.isArray(item.tags) ? item.tags.map((t) => String(t).trim()).filter(Boolean) : []
+      return {
+        id: typeof item.id === 'string' && item.id ? item.id : generateUuid(),
+        type: 'diary' as const,
+        date,
+        time,
+        weekday: typeof item.weekday === 'string' && item.weekday ? item.weekday : getJapaneseWeekday(date),
+        mood: normalizeMood(item.mood),
+        tags: rawTags,
+        body: String(item.body ?? ''),
+        year: getYearFromDateString(date),
+        updatedAt: typeof item.updatedAt === 'string' && item.updatedAt ? item.updatedAt : nowIso,
+        syncStatus: normalizeSyncStatus(item.syncStatus ?? item.syncState),
+      }
+    })
 }
 
 export function saveCachedDiary(entries: DiaryEntry[]): void {
@@ -36,7 +83,30 @@ export function saveCachedDiary(entries: DiaryEntry[]): void {
 }
 
 export function loadCachedTodos(): TodoItem[] {
-  return safeReadJson<TodoItem[]>(KEYS.todo, [])
+  const rawList = safeReadJson<Array<Record<string, unknown>>>(KEYS.todo, [])
+  if (!Array.isArray(rawList)) return []
+  const nowIso = new Date().toISOString()
+
+  return rawList
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const createdAt = String(item.createdAt ?? '').trim() || `${nowIso.slice(0, 10)} 00:00`
+      const status: TodoStatus = item.status === '完了' ? '完了' : '未完了'
+      const rawTags = Array.isArray(item.tags) ? item.tags.map((t) => String(t).trim()).filter(Boolean) : []
+      return {
+        id: typeof item.id === 'string' && item.id ? item.id : generateUuid(),
+        type: 'todo' as const,
+        createdAt,
+        status,
+        // Automatically migrate legacy must: true / 'Must' -> 'high'
+        priority: normalizePriority(item.priority, item.must),
+        dueDate: normalizeDueDate(item.dueDate),
+        tags: rawTags,
+        content: String(item.content ?? ''),
+        updatedAt: typeof item.updatedAt === 'string' && item.updatedAt ? item.updatedAt : nowIso,
+        syncStatus: normalizeSyncStatus(item.syncStatus ?? item.syncState),
+      }
+    })
 }
 
 export function saveCachedTodos(todos: TodoItem[]): void {
@@ -53,24 +123,41 @@ export function saveTags(tags: string[]): void {
   safeWriteJson(KEYS.tags, unique)
 }
 
-export function loadDriveCacheIds(): DriveCacheIds {
-  const cached = safeReadJson<DriveCacheIds>(KEYS.driveIds, { diaryFiles: {} })
-  return {
-    folderId: cached.folderId,
-    todoFileId: cached.todoFileId,
-    diaryFiles: cached.diaryFiles ?? {},
+export function loadSpreadsheetUrl(): string | null {
+  try {
+    return localStorage.getItem(KEYS.spreadsheetUrl)
+  } catch {
+    return null
   }
 }
 
-export function saveDriveCacheIds(ids: DriveCacheIds): void {
-  safeWriteJson(KEYS.driveIds, ids)
+export function saveSpreadsheetUrl(url: string | null): void {
+  try {
+    if (url) {
+      localStorage.setItem(KEYS.spreadsheetUrl, url)
+    } else {
+      localStorage.removeItem(KEYS.spreadsheetUrl)
+    }
+  } catch {
+    // Ignore
+  }
 }
 
-export function clearDriveCacheIds(): void {
+export function loadFolderUrl(): string | null {
   try {
-    localStorage.removeItem(KEYS.driveIds)
-    localStorage.removeItem(KEYS.lastSyncedAt)
-    localStorage.removeItem(KEYS.wasConnected)
+    return localStorage.getItem(KEYS.folderUrl)
+  } catch {
+    return null
+  }
+}
+
+export function saveFolderUrl(url: string | null): void {
+  try {
+    if (url) {
+      localStorage.setItem(KEYS.folderUrl, url)
+    } else {
+      localStorage.removeItem(KEYS.folderUrl)
+    }
   } catch {
     // Ignore
   }
@@ -84,9 +171,13 @@ export function loadLastSyncedAt(): string | null {
   }
 }
 
-export function saveLastSyncedAt(iso: string): void {
+export function saveLastSyncedAt(iso: string | null): void {
   try {
-    localStorage.setItem(KEYS.lastSyncedAt, iso)
+    if (iso) {
+      localStorage.setItem(KEYS.lastSyncedAt, iso)
+    } else {
+      localStorage.removeItem(KEYS.lastSyncedAt)
+    }
   } catch {
     // Ignore
   }
@@ -108,9 +199,32 @@ export function saveWasConnected(connected: boolean): void {
   }
 }
 
-export function clearSyncedEntriesOnDisconnect(): void {
-  clearDriveCacheIds()
-  // Keep nothing stale from the disconnected Google account
-  saveCachedDiary([])
-  saveCachedTodos([])
+export function loadFirstRecordTipDismissed(): boolean {
+  try {
+    return localStorage.getItem(KEYS.firstRecordTipDismissed) === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function saveFirstRecordTipDismissed(dismissed: boolean): void {
+  try {
+    localStorage.setItem(KEYS.firstRecordTipDismissed, dismissed ? 'true' : 'false')
+  } catch {
+    // Ignore
+  }
+}
+
+export function hasLocalUserData(): boolean {
+  const diary = loadCachedDiary().some((d) => d.syncStatus !== 'deleted')
+  if (diary) return true
+  const todos = loadCachedTodos().some((t) => t.syncStatus !== 'deleted')
+  return todos
+}
+
+export function clearSyncMetadataOnDisconnect(): void {
+  saveSpreadsheetUrl(null)
+  saveFolderUrl(null)
+  saveLastSyncedAt(null)
+  saveWasConnected(false)
 }

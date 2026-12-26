@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { ComposerCard } from '../components/ComposerCard'
 import { DiaryCard } from '../components/DiaryCard'
 import { TodoRow } from '../components/TodoRow'
@@ -18,6 +18,9 @@ interface HomeViewProps {
   diary: DiaryEntry[]
   todos: TodoItem[]
   availableTags: string[]
+  composerKey: number
+  composerInitialDate?: string
+  firstRecordBanner?: ReactNode
   onAddCustomTag: (tag: string) => void
   onSubmitDiary: (data: {
     date: string
@@ -28,8 +31,8 @@ interface HomeViewProps {
   }) => Promise<void>
   onSubmitTodo: (data: {
     createdAt: string
-    priority: TodoPriority
-    dueDate: string
+    priority?: TodoPriority | null
+    dueDate?: string | null
     tags: string[]
     content: string
   }) => Promise<void>
@@ -46,6 +49,9 @@ export function HomeView({
   diary,
   todos,
   availableTags,
+  composerKey,
+  composerInitialDate,
+  firstRecordBanner,
   onAddCustomTag,
   onSubmitDiary,
   onSubmitTodo,
@@ -58,9 +64,7 @@ export function HomeView({
   onOpenDiaryTab,
 }: HomeViewProps) {
   const today = getTodayDateString()
-
   const todayTodos = useMemo(() => selectTodayTodos(todos, today), [todos, today])
-
   const todayDiary = useMemo(
     () => diary.filter((entry) => entry.date === today),
     [diary, today],
@@ -71,18 +75,20 @@ export function HomeView({
       <h1 className="sr-only">SheetLog ホーム</h1>
 
       {/* Left Page (sticky on PC >= 1024px): shared ComposerCard */}
-      <div className="lg:sticky lg:top-24">
+      <div className="space-y-4 lg:sticky lg:top-24">
         <ComposerCard
+          key={composerKey}
           availableTags={availableTags}
+          initialDate={composerInitialDate}
           onAddCustomTag={onAddCustomTag}
           onSubmitDiary={onSubmitDiary}
           onSubmitTodo={onSubmitTodo}
         />
+        {firstRecordBanner}
       </div>
 
       {/* Right Page: Today's ToDo (top) + Today's Log (bottom) */}
       <div className="min-w-0">
-        {/* 1. Today's ToDo (max 5; smoothly hidden when 0 items) */}
         <div
           className={`collapse-wrapper ${todayTodos.length === 0 ? 'collapse-wrapper-closed' : ''}`}
           aria-hidden={todayTodos.length === 0}
@@ -123,7 +129,6 @@ export function HomeView({
           </div>
         </div>
 
-        {/* 2. Today's Log (Today's diary entries only; quiet plain text when empty) */}
         <section
           aria-label="今日のログ"
           className={todayTodos.length > 0 ? 'mt-7' : ''}

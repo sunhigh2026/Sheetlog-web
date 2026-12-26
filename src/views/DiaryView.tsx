@@ -1,14 +1,23 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { DiaryCalendarCard } from '../components/DiaryCalendarCard'
 import { DiaryCard } from '../components/DiaryCard'
 import { MoodIcon } from '../components/MoodIcons'
 import { MOOD_LIST, type DiaryEntry, type MoodLevel } from '../types/sheetlog'
-import { formatDisplayDate } from '../utils/date'
+import {
+  formatDiariesForAi,
+  formatDisplayDate,
+  getStartOfWeekDate,
+  getTodayDateString,
+} from '../utils/date'
 
 interface DiaryViewProps {
   diary: DiaryEntry[]
   availableTags: string[]
   onEditDiary: (entry: DiaryEntry) => void
   onDeleteDiary: (id: string) => void
+  onSelectEmptyDateForCompose: (date: string) => void
+  onRequestLoadYear: (year: number) => void
+  onNotify: (text: string) => void
 }
 
 export function DiaryView({
@@ -16,25 +25,57 @@ export function DiaryView({
   availableTags,
   onEditDiary,
   onDeleteDiary,
+  onSelectEmptyDateForCompose,
+  onRequestLoadYear,
+  onNotify,
 }: DiaryViewProps) {
+  const today = getTodayDateString()
+  const [viewYear, setViewYear] = useState<number>(() => Number(today.slice(0, 4)))
+  const [viewMonth, setViewMonth] = useState<number>(() => Number(today.slice(5, 7)) - 1)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [activeMood, setActiveMood] = useState<MoodLevel | null>(null)
 
-  const hasFilter = Boolean(query.trim() || activeTag || activeMood !== null)
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false)
+  const copyMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!copyMenuOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (copyMenuRef.current && !copyMenuRef.current.contains(e.target as Node)) {
+        setCopyMenuOpen(false)
+      }
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCopyMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [copyMenuOpen])
+
+  const hasFilter = Boolean(
+    selectedDate || query.trim() || activeTag || activeMood !== null,
+  )
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return diary.filter((entry) => {
+      if (selectedDate && entry.date !== selectedDate) return false
       if (activeTag && !entry.tags.includes(activeTag)) return false
       if (activeMood !== null && entry.mood !== activeMood) return false
       if (!q) return true
-      const inBody = entry.body.toLowerCase().includes(q)
-      const inTags = entry.tags.some((t) => t.toLowerCase().includes(q))
-      const inDate = entry.date.includes(q)
-      return inBody || inTags || inDate
+      return (
+        entry.body.toLowerCase().includes(q) ||
+        entry.tags.some((t) => t.toLowerCase().includes(q)) ||
+        entry.date.includes(q)
+      )
     })
-  }, [diary, query, activeTag, activeMood])
+  }, [diary, selectedDate, query, activeTag, activeMood])
 
   const groupedByDate = useMemo(() => {
     const groups: Array<{ date: string; entries: DiaryEntry[] }> = []
@@ -55,154 +96,268 @@ export function DiaryView({
     return availableTags.filter((t) => tagSet.has(t))
   }, [diary, availableTags])
 
+  const handleChangeMonth = (year: number, month: number) => {
+    setViewYear(year)
+    setViewMonth(month)
+    onRequestLoadYear(year)
+  }
+
+  const copyEntries = async (targetEntries: DiaryEntry[], label: string) => {
+    setCopyMenuOpen(false)
+    if (targetEntries.length === 0) {
+      onNotify(`${label}の日記がありません`)
+      return
+    }
+    const text = formatDiariesForAi(targetEntries, label)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // Fallback textarea copy for older / restricted clipboard contexts
+      const el = document.createElement('textarea')
+      el.value = text
+      el.style.position = 'fixed'
+      el.style.opacity = '0'
+      document.body.appendChild(el)
+      el.select()
+      document.execCommand('copy')
+      document.body.removeChild(el)
+    }
+    onNotify('GeminiやNotebookLMにそのまま貼れます')
+  }
+
+  const handleCopyScope = (scope: 'filtered' | 'week' | 'month') => {
+    if (scope === 'week') {
+      const start = getStartOfWeekDate(today)
+      const list = diary.filter((e) => e.date >= start && e.date <= today)
+      void copyEntries(list, '今週')
+      return
+    }
+    if (scope === 'month') {
+      const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`
+      const list = diary.filter((e) => e.date.startsWith(prefix))
+      void copyEntries(list, `${viewYear}年${viewMonth + 1}月`)
+      return
+    }
+    const scopeLabel = selectedDate
+      ? formatDisplayDate(selectedDate, true)
+      : hasFilter
+        ? '絞り込み結果'
+        : 'すべて'
+    void copyEntries(filtered, scopeLabel)
+  }
+
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
-      <div className="flex items-baseline justify-between px-1">
-        <h1 className="text-[16px] font-medium tracking-[0.03em] text-[#232220]">日記</h1>
-        <span className="text-[12px] tabular-nums text-[#A5A29A]">
-          {filtered.length}件{hasFilter ? ` / 全${diary.length}件` : ''}
-        </span>
-      </div>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start lg:gap-8">
+      {/* Left Column (sticky on PC): Header + Monthly Calendar + Search & Filters */}
+      <div className="space-y-4 lg:sticky lg:top-24">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="text-[16px] font-medium tracking-[0.03em] text-[#232220]">日記</h1>
+            <span className="text-[12px] tabular-nums text-[#A5A29A]">
+              {filtered.length}件{hasFilter ? ` / 全${diary.length}件` : ''}
+            </span>
+          </div>
 
-      {/* Filter toolbar: Search + Mood + Tag */}
-      <div className="space-y-3">
-        <div className="relative">
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[#A5A29A]"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7.5" />
-            <path d="m20 20-3.8-3.8" />
-          </svg>
-          <input
-            type="text"
-            inputMode="search"
-            enterKeyHint="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="本文・タグで検索…"
-            aria-label="日記を本文やタグで検索"
-            className="h-11 w-full rounded-[14px] border border-[#E6E3DA] bg-white pr-9 pl-10 text-[14px] text-[#232220] placeholder:text-[#B0ADA5] transition-colors focus:border-[#C5C1B6] focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="検索をクリア"
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-[12px] text-[#A5A29A] hover:bg-[#F4F2EC] hover:text-[#232220]"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-
-        {/* Mood filter row */}
-        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5">
-          <button
-            type="button"
-            onClick={() => setActiveMood(null)}
-            className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
-              activeMood === null
-                ? 'border-[#232220] bg-[#232220] font-medium text-white'
-                : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
-            }`}
-          >
-            気分：すべて
-          </button>
-          {MOOD_LIST.map((m) => {
-            const selected = activeMood === m.level
-            const isBest = m.level === 5
-            return (
+          {/* 1-tap AI reflection copy button + period menu */}
+          <div ref={copyMenuRef} className="relative inline-flex items-center">
+            <div className="inline-flex overflow-hidden rounded-full border border-[#E6E3DA] bg-white">
               <button
-                key={m.level}
                 type="button"
-                onClick={() => setActiveMood(selected ? null : m.level)}
-                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
-                  selected
-                    ? isBest
-                      ? 'border-[#F1D8C5] bg-[#FDF0E6] font-medium text-[#B66843]'
-                      : 'border-[#DCD8CE] bg-[#F3F1EB] font-medium text-[#232220]'
-                    : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
-                }`}
+                onClick={() => handleCopyScope('filtered')}
+                className="inline-flex h-7 items-center gap-1 px-2.5 text-[11.5px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
+                title="現在表示中の日記をAI振り返り用にコピー"
               >
-                <MoodIcon level={m.level} size={14} active={selected} />
-                <span>{m.label}</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="11" height="11" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                <span>AI用にコピー</span>
               </button>
-            )
-          })}
+              <button
+                type="button"
+                onClick={() => setCopyMenuOpen((v) => !v)}
+                aria-label="コピー期間を選択"
+                aria-expanded={copyMenuOpen}
+                className="flex h-7 w-6 items-center justify-center border-l border-[#EFECE4] text-[#8A877F] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+            </div>
+
+            {copyMenuOpen && (
+              <div className="popover-enter absolute right-0 top-full z-30 mt-1.5 w-[160px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_8px_24px_rgba(35,34,32,0.1)]">
+                <button
+                  type="button"
+                  onClick={() => handleCopyScope('filtered')}
+                  className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                >
+                  表示中をコピー
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyScope('week')}
+                  className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                >
+                  今週をコピー
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyScope('month')}
+                  className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                >
+                  {viewMonth + 1}月分をコピー
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Tag filter strip */}
-        {usedTags.length > 0 && (
-          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5">
-            <button
-              type="button"
-              onClick={() => setActiveTag(null)}
-              className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
-                activeTag === null
-                  ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                  : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
-              }`}
+        {/* Collapsible Monthly Calendar */}
+        <DiaryCalendarCard
+          diary={diary}
+          selectedDate={selectedDate}
+          viewYear={viewYear}
+          viewMonth={viewMonth}
+          onChangeMonth={handleChangeMonth}
+          onSelectFilledDate={(date) =>
+            setSelectedDate((prev) => (prev === date ? null : date))
+          }
+          onSelectEmptyDate={onSelectEmptyDateForCompose}
+        />
+
+        {/* Search + Mood + Tag Filters */}
+        <div className="space-y-2.5">
+          <div className="relative">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#A5A29A]"
+              aria-hidden="true"
             >
-              タグ：すべて
-            </button>
-            {usedTags.map((tag) => {
-              const selected = activeTag === tag
+              <circle cx="11" cy="11" r="7.5" />
+              <path d="m20 20-3.8-3.8" />
+            </svg>
+            <input
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="本文・タグで検索…"
+              aria-label="日記を本文やタグで検索"
+              className="h-10 w-full rounded-[12px] border border-[#E6E3DA] bg-white pr-9 pl-9 text-[13.5px] text-[#232220] placeholder:text-[#B0ADA5] transition-colors focus:border-[#C5C1B6] focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="検索をクリア"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[11px] text-[#A5A29A] hover:bg-[#F4F2EC] hover:text-[#232220]"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5">
+            {MOOD_LIST.map((m) => {
+              const selected = activeMood === m.level
+              const isBest = m.level === 5
               return (
                 <button
-                  key={tag}
+                  key={m.level}
                   type="button"
-                  onClick={() => setActiveTag(selected ? null : tag)}
-                  className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
+                  onClick={() => setActiveMood(selected ? null : m.level)}
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-[11.5px] transition-colors ${
                     selected
-                      ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                      ? isBest
+                        ? 'border-[#F1D8C5] bg-[#FDF0E6] font-medium text-[#B66843]'
+                        : 'border-[#DCD8CE] bg-[#F3F1EB] font-medium text-[#232220]'
                       : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
                   }`}
                 >
-                  #{tag}
+                  <MoodIcon level={m.level} size={14} active={selected} />
+                  <span>{m.label}</span>
                 </button>
               )
             })}
           </div>
-        )}
+
+          {usedTags.length > 0 && (
+            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5">
+              {usedTags.map((tag) => {
+                const selected = activeTag === tag
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setActiveTag(selected ? null : tag)}
+                    className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[11.5px] transition-colors ${
+                      selected
+                        ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                        : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
+                    }`}
+                  >
+                    #{tag}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Chronological date-grouped diary feed */}
-      {groupedByDate.length === 0 ? (
-        <p className="py-12 text-center text-[13.5px] text-[#9A978F]">
-          {diary.length === 0
-            ? 'まだ日記の記録がありません'
-            : '条件に一致する日記が見つかりませんでした'}
-        </p>
-      ) : (
-        <div className="space-y-6">
-          {groupedByDate.map((group) => (
-            <section key={group.date} aria-label={group.date}>
-              <h2 className="mb-2.5 px-1 text-[12px] font-medium tracking-[0.03em] text-[#8A877F]">
-                {formatDisplayDate(group.date, true)}
-              </h2>
-              <div className="space-y-3">
-                {group.entries.map((entry) => (
-                  <DiaryCard
-                    key={entry.id}
-                    entry={entry}
-                    onEdit={onEditDiary}
-                    onDelete={onDeleteDiary}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+      {/* Right Column: Timeline */}
+      <div className="min-w-0 space-y-5">
+        {selectedDate && (
+          <div className="flex items-center gap-2 px-1">
+            <button
+              type="button"
+              onClick={() => setSelectedDate(null)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#EEF3F1] px-3 text-[12px] font-medium text-[#3F5C51] transition-colors hover:bg-[#E1ECE8]"
+            >
+              <span>{formatDisplayDate(selectedDate)}を表示中</span>
+              <span aria-hidden="true">× 解除</span>
+            </button>
+          </div>
+        )}
+
+        {groupedByDate.length === 0 ? (
+          <p className="py-12 text-center text-[13.5px] text-[#9A978F]">
+            {diary.length === 0
+              ? 'まだ日記の記録がありません'
+              : '条件に一致する日記が見つかりませんでした'}
+          </p>
+        ) : (
+          <div className="space-y-6">
+            {groupedByDate.map((group) => (
+              <section key={group.date} aria-label={group.date}>
+                <h2 className="mb-2.5 px-1 text-[12px] font-medium tracking-[0.03em] text-[#8A877F]">
+                  {formatDisplayDate(group.date, true)}
+                </h2>
+                <div className="space-y-3">
+                  {group.entries.map((entry) => (
+                    <DiaryCard
+                      key={entry.id}
+                      entry={entry}
+                      onEdit={onEditDiary}
+                      onDelete={onDeleteDiary}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

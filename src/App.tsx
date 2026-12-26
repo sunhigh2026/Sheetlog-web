@@ -1,21 +1,61 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
 import { EditDiaryModal, EditTodoModal } from './components/EditModals'
 import { Header } from './components/Header'
-import { MergeModal } from './components/MergeModal'
+import { FirstRecordBanner } from './components/PwaInstallGuide'
+import { Toast, type ToastMessage } from './components/Toast'
+import { usePathname, type AppRoute } from './hooks/usePathname'
+import { usePwaInstall } from './hooks/usePwaInstall'
 import { useSheetLog } from './hooks/useSheetLog'
+import { LandingPage } from './pages/LandingPage'
+import { PrivacyPage } from './pages/PrivacyPage'
+import { TermsPage } from './pages/TermsPage'
 import type { DiaryEntry, TabId, TodoItem } from './types/sheetlog'
 import { DiaryView } from './views/DiaryView'
 import { HomeView } from './views/HomeView'
 import { SettingsView } from './views/SettingsView'
 import { TodoView } from './views/TodoView'
 
-export function App() {
+function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
   const [activeTab, setActiveTab] = useState<TabId>('home')
   const [editingDiary, setEditingDiary] = useState<DiaryEntry | null>(null)
   const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null)
 
+  const [composerKey, setComposerKey] = useState(0)
+  const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined)
+
+  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+
   const sheetLog = useSheetLog()
+  const pwa = usePwaInstall()
+
+  const showToast = useCallback(
+    (text: string, action?: { label: string; onAction: () => void }) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+      setToast({
+        id: Date.now(),
+        text,
+        actionLabel: action?.label,
+        onAction: action?.onAction,
+      })
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null)
+        toastTimerRef.current = null
+      }, 3000)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+    }
+  }, [])
 
   const incompleteTodoCount = useMemo(
     () => sheetLog.todos.filter((t) => t.status === '未完了').length,
@@ -30,16 +70,35 @@ export function App() {
     }
   }
 
+  const handleToggleTodoWithUndo = async (id: string) => {
+    const nextStatus = await sheetLog.toggleTodoStatus(id)
+    if (!nextStatus) return
+    showToast(nextStatus === '完了' ? '完了にしました' : '未完了に戻しました', {
+      label: '元に戻す',
+      onAction: () => {
+        void sheetLog.toggleTodoStatus(id)
+      },
+    })
+  }
+
   const handleDeleteDiary = (id: string) => {
     if (window.confirm('この日記を削除しますか？')) {
       void sheetLog.deleteDiaryEntry(id)
+      showToast('日記を削除しました')
     }
   }
 
   const handleDeleteTodo = (id: string) => {
     if (window.confirm('このToDoを削除しますか？')) {
       void sheetLog.deleteTodoItem(id)
+      showToast('ToDoを削除しました')
     }
+  }
+
+  const handleSelectEmptyDateForCompose = (date: string) => {
+    setComposerInitialDate(date)
+    setComposerKey((k) => k + 1)
+    setActiveTab('home')
   }
 
   return (
@@ -52,9 +111,8 @@ export function App() {
       />
 
       <main className="mx-auto w-full max-w-[600px] px-4 pt-2 pb-24 sm:px-5 lg:max-w-[1100px] lg:px-8 lg:pt-8 lg:pb-14">
-        {/* Quiet notice or error banner (outside settings tab so user stays calmly informed) */}
         {sheetLog.authNotice && (
-          <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#E6E4DD] bg-white px-3.5 py-2.5 text-[12.5px] text-[#78756E]">
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#E6E3DA] bg-white px-3.5 py-2.5 text-[12.5px] text-[#78756E]">
             <span>{sheetLog.authNotice}</span>
             <button
               type="button"
@@ -100,10 +158,21 @@ export function App() {
             diary={sheetLog.diary}
             todos={sheetLog.todos}
             availableTags={sheetLog.allTags}
+            composerKey={composerKey}
+            composerInitialDate={composerInitialDate}
+            firstRecordBanner={
+              sheetLog.showFirstRecordTip ? (
+                <FirstRecordBanner
+                  pwa={pwa}
+                  onConnectGoogle={sheetLog.connectGoogle}
+                  onDismiss={sheetLog.dismissFirstRecordTip}
+                />
+              ) : null
+            }
             onAddCustomTag={sheetLog.addCustomTag}
             onSubmitDiary={sheetLog.addDiaryEntry}
             onSubmitTodo={sheetLog.addTodoItem}
-            onToggleTodo={(id) => void sheetLog.toggleTodoStatus(id)}
+            onToggleTodo={(id) => void handleToggleTodoWithUndo(id)}
             onEditDiary={setEditingDiary}
             onDeleteDiary={handleDeleteDiary}
             onEditTodo={setEditingTodo}
@@ -119,13 +188,18 @@ export function App() {
             availableTags={sheetLog.allTags}
             onEditDiary={setEditingDiary}
             onDeleteDiary={handleDeleteDiary}
+            onSelectEmptyDateForCompose={handleSelectEmptyDateForCompose}
+            onRequestLoadYear={(y) => void sheetLog.loadYearIfConnected(y)}
+            onNotify={(text) => showToast(text)}
           />
         )}
 
         {activeTab === 'todo' && (
           <TodoView
             todos={sheetLog.todos}
-            onToggleTodo={(id) => void sheetLog.toggleTodoStatus(id)}
+            availableTags={sheetLog.allTags}
+            onQuickAddTodo={sheetLog.addTodoItem}
+            onToggleTodo={(id) => void handleToggleTodoWithUndo(id)}
             onEditTodo={setEditingTodo}
             onDeleteTodo={handleDeleteTodo}
           />
@@ -134,16 +208,20 @@ export function App() {
         {activeTab === 'settings' && (
           <SettingsView
             user={sheetLog.user}
-            driveIds={sheetLog.driveIds}
+            spreadsheetUrl={sheetLog.spreadsheetUrl}
+            folderUrl={sheetLog.folderUrl}
             lastSyncedAt={sheetLog.lastSyncedAt}
             isSyncing={sheetLog.isSyncing}
+            pendingCount={sheetLog.pendingCount}
             syncError={sheetLog.syncError}
             diaryCount={sheetLog.diary.length}
             todoCount={sheetLog.todos.length}
+            pwa={pwa}
             onConnectGoogle={sheetLog.connectGoogle}
             onDisconnectGoogle={sheetLog.disconnectGoogle}
             onSyncNow={sheetLog.syncNow}
             onClearError={sheetLog.clearSyncError}
+            onNavigate={onNavigate}
           />
         )}
       </main>
@@ -154,20 +232,16 @@ export function App() {
         incompleteTodoCount={incompleteTodoCount}
       />
 
-      {/* First Google login merge prompt */}
-      {sheetLog.pendingMerge && (
-        <MergeModal
-          pending={sheetLog.pendingMerge}
-          onResolve={(strategy) => void sheetLog.resolveLocalMerge(strategy)}
-        />
-      )}
-
-      {/* Edit modals */}
       {editingDiary && (
         <EditDiaryModal
           entry={editingDiary}
           availableTags={sheetLog.allTags}
           onSave={(patch) => sheetLog.updateDiaryEntry(editingDiary.id, patch)}
+          onDelete={handleDeleteDiary}
+          onConvertToTodo={async (entry) => {
+            await sheetLog.convertDiaryToTodo(entry)
+            showToast('ToDoへ変換しました')
+          }}
           onClose={() => setEditingDiary(null)}
         />
       )}
@@ -177,11 +251,33 @@ export function App() {
           item={editingTodo}
           availableTags={sheetLog.allTags}
           onSave={(patch) => sheetLog.updateTodoItem(editingTodo.id, patch)}
+          onDelete={handleDeleteTodo}
+          onConvertToDiary={async (item) => {
+            await sheetLog.convertTodoToDiary(item)
+            showToast('日記へ変換しました')
+          }}
           onClose={() => setEditingTodo(null)}
         />
       )}
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   )
+}
+
+export function App() {
+  const { route, navigate } = usePathname()
+
+  if (route === '/') {
+    return <LandingPage onNavigate={navigate} />
+  }
+  if (route === '/privacy') {
+    return <PrivacyPage onNavigate={navigate} />
+  }
+  if (route === '/terms') {
+    return <TermsPage onNavigate={navigate} />
+  }
+  return <SheetLogApp onNavigate={navigate} />
 }
 
 export default App

@@ -32,24 +32,34 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
   }, [menuOpen])
 
   return (
-    <article className="paper-card px-5 py-4 transition-colors hover:border-[#DCD8CE]">
+    <article
+      onClick={() => onEdit?.(entry)}
+      role={onEdit ? 'button' : undefined}
+      tabIndex={onEdit ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (onEdit && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onEdit(entry)
+        }
+      }}
+      className={`paper-card px-5 py-4 transition-colors hover:border-[#DCD8CE] ${
+        onEdit ? 'cursor-pointer' : ''
+      }`}
+    >
       {/* Subtle metadata row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#9A978F]">
           <time className="tabular-nums">
-            {showDate ? `${entry.date} (${entry.weekday}) ${entry.time}` : entry.time}
+            {showDate ? `${entry.date}（${entry.weekday}） ${entry.time}` : entry.time}
           </time>
           <span className="text-[#DCD8CE]" aria-hidden="true">
             ·
           </span>
           <MoodBadge level={entry.mood} />
-          {entry.syncState !== 'synced' && entry.syncState !== 'local' && (
-            <span className="text-[11px] text-[#B8734A]">未同期</span>
-          )}
         </div>
 
         {(onEdit || onDelete) && (
-          <div ref={menuRef} className="relative">
+          <div ref={menuRef} className="relative" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
@@ -67,7 +77,7 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-7 z-20 min-w-[112px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_6px_18px_rgba(35,34,32,0.08)]"
+                className="absolute right-0 top-7 z-20 min-w-[116px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_6px_18px_rgba(35,34,32,0.08)]"
               >
                 {onEdit && (
                   <button
@@ -90,7 +100,7 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
                       setMenuOpen(false)
                       onDelete(entry.id)
                     }}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-[#B26045] transition-colors hover:bg-[#FDF6F3]"
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-[#B85D4B] transition-colors hover:bg-[#FDF6F3]"
                   >
                     削除する
                   </button>

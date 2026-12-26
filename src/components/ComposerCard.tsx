@@ -6,18 +6,15 @@ import {
   type MoodLevel,
   type TodoPriority,
 } from '../types/sheetlog'
-import {
-  addDays,
-  formatShortDate,
-  formatSlashDate,
-  getNowDateTime,
-  getTodayDateString,
-} from '../utils/date'
+import { formatSlashDate, getNowDateTime } from '../utils/date'
 import { DateTimePopover } from './DateTimePopover'
 import { MoodIcon } from './MoodIcons'
+import { DueDateChip, PriorityChip } from './TodoMetaChips'
 
 interface ComposerCardProps {
   availableTags: string[]
+  initialDate?: string
+  initialMode?: ComposeMode
   onAddCustomTag: (tag: string) => void
   onSubmitDiary: (data: {
     date: string
@@ -28,8 +25,8 @@ interface ComposerCardProps {
   }) => Promise<void>
   onSubmitTodo: (data: {
     createdAt: string
-    priority: TodoPriority
-    dueDate: string
+    priority?: TodoPriority | null
+    dueDate?: string | null
     tags: string[]
     content: string
   }) => Promise<void>
@@ -37,14 +34,16 @@ interface ComposerCardProps {
 
 export function ComposerCard({
   availableTags,
+  initialDate,
+  initialMode = 'diary',
   onAddCustomTag,
   onSubmitDiary,
   onSubmitTodo,
 }: ComposerCardProps) {
-  const [mode, setMode] = useState<ComposeMode>('diary')
-  const [date, setDate] = useState<string>(() => getNowDateTime().date)
+  const [mode, setMode] = useState<ComposeMode>(initialMode)
+  const [date, setDate] = useState<string>(() => initialDate || getNowDateTime().date)
   const [time, setTime] = useState<string>(() => getNowDateTime().time)
-  const [isManualTime, setIsManualTime] = useState(false)
+  const [isManualTime, setIsManualTime] = useState<boolean>(() => Boolean(initialDate))
   const [datePopoverOpen, setDatePopoverOpen] = useState(false)
 
   const [body, setBody] = useState('')
@@ -53,9 +52,9 @@ export function ComposerCard({
   const [tagMenuOpen, setTagMenuOpen] = useState(false)
   const [newTagInput, setNewTagInput] = useState('')
 
-  // ToDo mode fields
-  const [priority, setPriority] = useState<TodoPriority>('Normal')
-  const [dueDate, setDueDate] = useState<string>('') // '' means なし
+  // ToDo lightweight optional fields (hidden in diary mode)
+  const [priority, setPriority] = useState<TodoPriority | null>(null)
+  const [dueDate, setDueDate] = useState<string | null>(null)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [justSavedLabel, setJustSavedLabel] = useState<string | null>(null)
@@ -65,9 +64,7 @@ export function ComposerCard({
   const tagTriggerRef = useRef<HTMLButtonElement | null>(null)
   const tagMenuRef = useRef<HTMLDivElement | null>(null)
   const newTagInputRef = useRef<HTMLInputElement | null>(null)
-  const customDateInputRef = useRef<HTMLInputElement | null>(null)
 
-  // Keep time gently ticking while user hasn't manually overridden it
   useEffect(() => {
     if (isManualTime) return
     const timer = window.setInterval(() => {
@@ -78,7 +75,6 @@ export function ComposerCard({
     return () => window.clearInterval(timer)
   }, [isManualTime])
 
-  // Auto-resize textarea directly on the white card surface
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
@@ -86,7 +82,12 @@ export function ComposerCard({
     el.style.height = `${Math.min(Math.max(el.scrollHeight, 92), 280)}px`
   }, [body])
 
-  // Close tag chooser popover on click outside / Escape
+  useEffect(() => {
+    if (initialDate && typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) {
+      textareaRef.current?.focus()
+    }
+  }, [initialDate])
+
   useEffect(() => {
     if (!tagMenuOpen) return
     const handleMouseDown = (e: MouseEvent) => {
@@ -96,9 +97,7 @@ export function ComposerCard({
       setTagMenuOpen(false)
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setTagMenuOpen(false)
-      }
+      if (e.key === 'Escape') setTagMenuOpen(false)
     }
     document.addEventListener('mousedown', handleMouseDown)
     document.addEventListener('keydown', handleKeyDown)
@@ -141,21 +140,6 @@ export function ComposerCard({
     setNewTagInput('')
   }
 
-  const handleOpenCustomDatePicker = () => {
-    const el = customDateInputRef.current
-    if (!el) return
-    try {
-      if ('showPicker' in el && typeof el.showPicker === 'function') {
-        el.showPicker()
-        return
-      }
-    } catch {
-      // Fallback below for browsers without showPicker support
-    }
-    el.focus()
-    el.click()
-  }
-
   const handleSubmit = async () => {
     const trimmed = body.trim()
     if (!trimmed || isSubmitting) return
@@ -180,7 +164,7 @@ export function ComposerCard({
         await onSubmitTodo({
           createdAt: `${effective.date} ${effective.time}`,
           priority,
-          dueDate: dueDate || 'なし',
+          dueDate,
           tags: selectedTags,
           content: trimmed,
         })
@@ -191,15 +175,14 @@ export function ComposerCard({
       setSelectedTags([])
       setTagMenuOpen(false)
       if (mode === 'todo') {
-        setPriority('Normal')
-        setDueDate('')
+        setPriority(null)
+        setDueDate(null)
       } else {
         setMood(3)
       }
       resetToNow()
       window.setTimeout(() => setJustSavedLabel(null), 1800)
 
-      // Refocus textarea automatically on PC for smooth continuous entry
       if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) {
         window.requestAnimationFrame(() => {
           textareaRef.current?.focus()
@@ -211,7 +194,6 @@ export function ComposerCard({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Ignore Japanese IME composition confirmation Enter (including WebKit keyCode 229)
     if (
       (e.metaKey || e.ctrlKey) &&
       e.key === 'Enter' &&
@@ -223,9 +205,6 @@ export function ComposerCard({
     }
   }
 
-  const todayStr = getTodayDateString()
-  const tomorrowStr = addDays(todayStr, 1)
-  const isCustomDateSelected = Boolean(dueDate && dueDate !== todayStr && dueDate !== tomorrowStr)
   const canSubmit = Boolean(body.trim()) && !isSubmitting
   const isMac =
     typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
@@ -361,9 +340,8 @@ export function ComposerCard({
         )}
       </div>
 
-      {/* Mode switch & clean tag controls */}
+      {/* Mode switch & tag row (+ optional lightweight ToDo chips) */}
       <div className="mt-2 border-t border-[#F0EEE7] pt-3.5">
-        {/* Slim 36px Segmented Switch: 日記 | ToDo */}
         <div
           role="tablist"
           aria-label="記録モード切替"
@@ -400,7 +378,7 @@ export function ComposerCard({
           </button>
         </div>
 
-        {/* Tags: show only '+ タグを追加' and selected tags (matches Android app cleanly) */}
+        {/* Tags row: in ToDo mode, lightweight 期限 & 優先度 pill chips sit subtly beside + タグを追加 */}
         <div className="relative mt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {selectedTags.map((tag) => (
@@ -427,6 +405,13 @@ export function ComposerCard({
             >
               <span>+ タグを追加</span>
             </button>
+
+            {mode === 'todo' && (
+              <>
+                <DueDateChip value={dueDate} onChange={setDueDate} />
+                <PriorityChip value={priority} onChange={setPriority} />
+              </>
+            )}
           </div>
 
           {tagMenuOpen && (
@@ -483,11 +468,10 @@ export function ComposerCard({
         </div>
       </div>
 
-      {/* Mood (Diary) or Priority & Due (ToDo) */}
-      <div className="mt-3.5">
-        {mode === 'diary' ? (
-          /* Borderless floating 5-stage Mood Selector */
-          <div role="radiogroup" aria-label="気分を選択" className="grid grid-cols-5 gap-1">
+      {/* Mood selector (Diary mode only) */}
+      {mode === 'diary' && (
+        <div className="mt-3.5" role="radiogroup" aria-label="気分を選択">
+          <div className="grid grid-cols-5 gap-1">
             {MOOD_LIST.map((m) => {
               const selected = mood === m.level
               const isBest = m.level === 5
@@ -518,116 +502,8 @@ export function ComposerCard({
               )
             })}
           </div>
-        ) : (
-          /* Flat 2-row ToDo options directly on paper */
-          <div className="space-y-2.5 border-t border-[#F0EEE7] pt-3">
-            {/* Row 1: Priority */}
-            <div className="flex items-center gap-3">
-              <span className="w-8 shrink-0 text-[11.5px] text-[#8A877F]">優先</span>
-              <div className="flex items-center gap-1.5">
-                {(['Normal', 'Must'] as const).map((p) => {
-                  const active = priority === p
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPriority(p)}
-                      className={`inline-flex h-7 items-center rounded-full border px-3 text-[12px] transition-colors focus:outline-none ${
-                        active
-                          ? p === 'Must'
-                            ? 'border-[#E9CFC2] bg-[#FBF1EC] font-medium text-[#B26045]'
-                            : 'border-[#DEDAD0] bg-[#F3F1EB] font-medium text-[#232220]'
-                          : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* Row 2: Due date with custom '日付を選ぶ' chip */}
-            <div className="flex items-center gap-3">
-              <span className="w-8 shrink-0 text-[11.5px] text-[#8A877F]">期限</span>
-              <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
-                <button
-                  type="button"
-                  onClick={() => setDueDate('')}
-                  className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
-                    dueDate === ''
-                      ? 'border-[#DEDAD0] bg-[#F3F1EB] font-medium text-[#232220]'
-                      : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
-                  }`}
-                >
-                  なし
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDueDate(todayStr)}
-                  className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
-                    dueDate === todayStr
-                      ? 'border-[#5B7B6F]/55 bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                      : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
-                  }`}
-                >
-                  今日
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDueDate(tomorrowStr)}
-                  className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
-                    dueDate === tomorrowStr
-                      ? 'border-[#5B7B6F]/55 bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                      : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
-                  }`}
-                >
-                  明日
-                </button>
-
-                <div className="relative inline-flex shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleOpenCustomDatePicker}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-colors focus:outline-none ${
-                      isCustomDateSelected
-                        ? 'border-[#5B7B6F]/55 bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                        : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1] hover:text-[#232220]'
-                    }`}
-                  >
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
-                      <path d="M8 3.5V6.5M16 3.5V6.5M3.5 10h17" />
-                    </svg>
-                    <span className="tabular-nums">
-                      {isCustomDateSelected ? formatShortDate(dueDate) : '日付を選ぶ'}
-                    </span>
-                  </button>
-                  <input
-                    ref={customDateInputRef}
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    aria-label="期限の日付を選ぶ"
-                    tabIndex={-1}
-                    className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Full-width 44px Submit Bar */}
       <div className="mt-4">

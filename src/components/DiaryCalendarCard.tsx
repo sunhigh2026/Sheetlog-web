@@ -1,0 +1,253 @@
+import { useMemo, useState } from 'react'
+import type { DiaryEntry, MoodLevel } from '../types/sheetlog'
+import { getCalendarGrid, getDaysInMonth, getTodayDateString } from '../utils/date'
+import { MoodIcon } from './MoodIcons'
+
+interface DiaryCalendarCardProps {
+  diary: DiaryEntry[]
+  selectedDate: string | null
+  viewYear: number
+  viewMonth: number // 0-indexed
+  onChangeMonth: (year: number, month: number) => void
+  onSelectFilledDate: (date: string) => void
+  onSelectEmptyDate: (date: string) => void
+}
+
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
+
+interface DaySummary {
+  count: number
+  representativeMood: MoodLevel
+}
+
+function getRepresentativeMood(entries: DiaryEntry[]): MoodLevel {
+  // Choose the most frequent mood; tie-break by latest entry's mood
+  const counts = new Map<MoodLevel, number>()
+  for (const e of entries) {
+    counts.set(e.mood, (counts.get(e.mood) ?? 0) + 1)
+  }
+  let bestMood: MoodLevel = entries[0].mood
+  let bestCount = 0
+  for (const e of entries) {
+    const c = counts.get(e.mood) ?? 0
+    if (c > bestCount) {
+      bestCount = c
+      bestMood = e.mood
+    }
+  }
+  return bestMood
+}
+
+export function DiaryCalendarCard({
+  diary,
+  selectedDate,
+  viewYear,
+  viewMonth,
+  onChangeMonth,
+  onSelectFilledDate,
+  onSelectEmptyDate,
+}: DiaryCalendarCardProps) {
+  const [expanded, setExpanded] = useState(true)
+  const today = getTodayDateString()
+  const todayYear = Number(today.slice(0, 4))
+  const todayMonth = Number(today.slice(5, 7)) - 1
+  const isCurrentMonth = viewYear === todayYear && viewMonth === todayMonth
+
+  const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`
+
+  const dayMap = useMemo(() => {
+    const grouped = new Map<string, DiaryEntry[]>()
+    for (const entry of diary) {
+      if (!entry.date.startsWith(monthPrefix)) continue
+      const list = grouped.get(entry.date) ?? []
+      list.push(entry)
+      grouped.set(entry.date, list)
+    }
+    const summary = new Map<string, DaySummary>()
+    for (const [date, entries] of grouped.entries()) {
+      summary.set(date, {
+        count: entries.length,
+        representativeMood: getRepresentativeMood(entries),
+      })
+    }
+    return summary
+  }, [diary, monthPrefix])
+
+  const totalDays = getDaysInMonth(viewYear, viewMonth)
+  const filledDays = dayMap.size
+  const ratePercent = totalDays > 0 ? Math.round((filledDays / totalDays) * 100) : 0
+  const cells = useMemo(() => getCalendarGrid(viewYear, viewMonth), [viewYear, viewMonth])
+
+  const shiftMonth = (delta: number) => {
+    const dt = new Date(viewYear, viewMonth + delta, 1)
+    onChangeMonth(dt.getFullYear(), dt.getMonth())
+  }
+
+  return (
+    <section aria-label="月間カレンダー" className="paper-card p-4">
+      {/* Header row */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => shiftMonth(-1)}
+            aria-label="前の月"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[#78756E] transition-colors hover:bg-[#F3F1EB] hover:text-[#232220]"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <span className="min-w-[92px] text-center text-[13.5px] font-medium tabular-nums text-[#232220]">
+            {viewYear}年 {viewMonth + 1}月
+          </span>
+          <button
+            type="button"
+            onClick={() => shiftMonth(1)}
+            aria-label="次の月"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[#78756E] transition-colors hover:bg-[#F3F1EB] hover:text-[#232220]"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {!isCurrentMonth && (
+            <button
+              type="button"
+              onClick={() => onChangeMonth(todayYear, todayMonth)}
+              className="rounded-full bg-[#EFEDE7] px-2.5 py-0.5 text-[11px] text-[#78756E] transition-colors hover:bg-[#E5E2DA] hover:text-[#232220]"
+            >
+              今月
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-label={expanded ? 'カレンダーを折りたたむ' : 'カレンダーを開く'}
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[#8A877F] transition-colors hover:bg-[#F3F1EB] hover:text-[#232220]"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Writing rate progress bar */}
+      <div className="mt-3">
+        <div className="flex items-center justify-between text-[11.5px] text-[#78756E]">
+          <span>{isCurrentMonth ? '今月の記入率' : `${viewMonth + 1}月の記入率`}</span>
+          <span className="tabular-nums">
+            {isCurrentMonth ? '今月' : `${viewMonth + 1}月`} {filledDays} / {totalDays}日（{ratePercent}%）
+          </span>
+        </div>
+        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE4]">
+          <div
+            className="h-full rounded-full bg-[#5B7B6F] transition-[width] duration-300"
+            style={{ width: `${Math.min(100, ratePercent)}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Collapsible day grid */}
+      {expanded && (
+        <div className="mt-3.5 border-t border-[#F0EEE7] pt-3">
+          <div className="grid grid-cols-7 pb-1 text-center text-[10.5px] text-[#A5A29A]">
+            {WEEKDAYS.map((wd) => (
+              <span key={wd}>{wd}</span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {cells.map((cell) => {
+              if (!cell.inMonth) {
+                return (
+                  <div
+                    key={cell.date}
+                    className="flex h-[46px] flex-col items-center justify-start pt-1 text-[11px] tabular-nums text-[#D8D5CD]"
+                  >
+                    {cell.day}
+                  </div>
+                )
+              }
+
+              const info = dayMap.get(cell.date)
+              const isToday = cell.date === today
+              const isSelected = cell.date === selectedDate
+
+              return (
+                <button
+                  key={cell.date}
+                  type="button"
+                  onClick={() =>
+                    info ? onSelectFilledDate(cell.date) : onSelectEmptyDate(cell.date)
+                  }
+                  title={
+                    info
+                      ? `${cell.date}（${info.count}件の記録で絞り込み）`
+                      : `${cell.date}（この日の日記を書く）`
+                  }
+                  className={`relative flex h-[46px] flex-col items-center justify-between rounded-[10px] py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 ${
+                    isSelected
+                      ? 'bg-[#F1EFE9] ring-1 ring-[#232220]/35'
+                      : isToday
+                        ? 'bg-[#FAF9F5] ring-1 ring-[#5B7B6F]/65 hover:bg-[#F1F5F2]'
+                        : info
+                          ? 'bg-[#FAF9F5]/80 hover:bg-[#F3F1EB]'
+                          : 'hover:bg-[#FAF9F5]'
+                  }`}
+                >
+                  <span
+                    className={`text-[11px] leading-none tabular-nums ${
+                      isToday
+                        ? 'font-semibold text-[#5B7B6F]'
+                        : info
+                          ? 'font-medium text-[#232220]'
+                          : 'text-[#8A877F]'
+                    }`}
+                  >
+                    {cell.day}
+                  </span>
+
+                  {info ? (
+                    <>
+                      <MoodIcon
+                        level={info.representativeMood}
+                        size={15}
+                        active={info.representativeMood === 5}
+                      />
+                      {info.count > 1 && (
+                        <span className="absolute top-0.5 right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#ECEAE2] px-0.5 text-[9px] font-medium leading-none tabular-nums text-[#5B5852]">
+                          {info.count}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="h-[15px]" aria-hidden="true" />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-2 text-right text-[10.5px] text-[#A5A29A]">
+            記入日タップで絞込 ／ 未記入日タップで新規作成
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}

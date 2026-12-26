@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { TodoItem } from '../types/sheetlog'
-import { formatDueDateLabel } from '../utils/date'
+import { getPriorityMeta, type TodoItem } from '../types/sheetlog'
+import { formatTodoDueDate } from '../utils/date'
 
 interface TodoRowProps {
   item: TodoItem
@@ -11,7 +11,7 @@ interface TodoRowProps {
   onDelete?: (id: string) => void
 }
 
-const MUST_DOT_ANGLES = [0, 52, 104, 155, 206, 258, 310]
+const HIGH_DOT_ANGLES = [0, 52, 104, 155, 206, 258, 310]
 
 export function TodoRow({
   item,
@@ -38,9 +38,7 @@ export function TodoRow({
     }
   }
 
-  useEffect(() => {
-    return () => clearTimers()
-  }, [])
+  useEffect(() => () => clearTimers(), [])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -64,8 +62,12 @@ export function TodoRow({
   const isAnimatingComplete = phase === 'completing' || phase === 'collapsing'
   const showChecked = isCompleted || isAnimatingComplete
   const showStruck = isCompleted || isAnimatingComplete
+  const priorityMeta = getPriorityMeta(item.priority)
+  const dueInfo = formatTodoDueDate(item.dueDate)
 
-  const handleCheckboxClick = () => {
+  const handleCheckboxClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+
     if (isCompleted) {
       onToggleComplete(item.id)
       return
@@ -80,7 +82,7 @@ export function TodoRow({
     if (phase === 'collapsing') return
 
     setPhase('completing')
-    if (item.priority === 'Must') {
+    if (item.priority === 'high') {
       setBurstKey((k) => k + 1)
     }
 
@@ -91,24 +93,45 @@ export function TodoRow({
         collapseTimerRef.current = window.setTimeout(() => {
           collapseTimerRef.current = null
           onToggleComplete(item.id)
-        }, 280)
+        }, 260)
       } else {
         onToggleComplete(item.id)
         setPhase('idle')
       }
-    }, 600)
+    }, 520)
   }
-
-  const dueInfo = formatDueDateLabel(item.dueDate)
-  const showDue = item.dueDate && item.dueDate !== 'なし'
 
   return (
     <div
       className={`collapse-wrapper ${phase === 'collapsing' ? 'collapse-wrapper-closed' : ''}`}
     >
       <div className="collapse-inner">
-        <div className="flex items-start gap-3 py-3">
-          {/* Circular checkbox + Must micro-dots */}
+        <div
+          onClick={() => onEdit?.(item)}
+          role={onEdit ? 'button' : undefined}
+          tabIndex={onEdit ? 0 : undefined}
+          onKeyDown={(e) => {
+            if (onEdit && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault()
+              onEdit(item)
+            }
+          }}
+          className={`flex items-stretch gap-3 py-3 ${
+            onEdit ? 'cursor-pointer transition-colors hover:bg-[#FAF9F5]/80 -mx-2 px-2 rounded-xl' : ''
+          }`}
+        >
+          {/* Left subtle vertical priority accent line (only when priority is set) */}
+          <span
+            className={`w-[2.5px] shrink-0 rounded-full ${priorityMeta && !isCompleted ? '' : 'bg-transparent'}`}
+            style={
+              priorityMeta && !isCompleted
+                ? { backgroundColor: priorityMeta.color }
+                : undefined
+            }
+            aria-hidden="true"
+          />
+
+          {/* Circular checkbox + subtle micro-dot burst on High priority */}
           <button
             type="button"
             onClick={handleCheckboxClick}
@@ -119,14 +142,19 @@ export function TodoRow({
                   ? '未完了に戻す'
                   : 'タスクを完了にする'
             }
-            className="relative mt-[3px] flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/40"
+            className="relative mt-[2px] flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/40"
           >
             <span
+              style={
+                !showChecked && priorityMeta
+                  ? { borderColor: priorityMeta.color }
+                  : undefined
+              }
               className={`flex h-[19px] w-[19px] items-center justify-center rounded-full border transition-all duration-200 ${
                 showChecked
                   ? 'border-[#5B7B6F] bg-[#5B7B6F]'
-                  : item.priority === 'Must'
-                    ? 'border-[#B86A50] bg-white hover:bg-[#FDF6F3]'
+                  : priorityMeta
+                    ? 'bg-white'
                     : 'border-[#C8C5BC] bg-white hover:border-[#5B7B6F]'
               }`}
             >
@@ -150,16 +178,16 @@ export function TodoRow({
               )}
             </span>
 
-            {item.priority === 'Must' && burstKey > 0 && phase === 'completing' && (
+            {item.priority === 'high' && burstKey > 0 && phase === 'completing' && (
               <span key={burstKey} className="pointer-events-none absolute inset-0">
-                {MUST_DOT_ANGLES.map((angle, idx) => (
+                {HIGH_DOT_ANGLES.map((angle, idx) => (
                   <span
                     key={angle}
                     className="must-burst-dot"
                     style={
                       {
                         '--dot-angle': `${angle}deg`,
-                        backgroundColor: idx % 2 === 0 ? '#5B7B6F' : '#C98A68',
+                        backgroundColor: idx % 2 === 0 ? '#5B7B6F' : '#B85D4B',
                       } as CSSProperties
                     }
                   />
@@ -172,9 +200,7 @@ export function TodoRow({
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <p className="text-[14.5px] leading-relaxed text-[#232220] break-words">
-                <span
-                  className={`fountain-strike ${showStruck ? 'fountain-strike-active' : ''}`}
-                >
+                <span className={`fountain-strike ${showStruck ? 'fountain-strike-active' : ''}`}>
                   {item.content}
                 </span>
               </p>
@@ -189,7 +215,11 @@ export function TodoRow({
                 </button>
               ) : (
                 (onEdit || onDelete) && (
-                  <div ref={menuRef} className="relative shrink-0">
+                  <div
+                    ref={menuRef}
+                    className="relative shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <button
                       type="button"
                       onClick={() => setMenuOpen((v) => !v)}
@@ -207,7 +237,7 @@ export function TodoRow({
                     {menuOpen && (
                       <div
                         role="menu"
-                        className="absolute right-0 top-7 z-20 min-w-[112px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_6px_18px_rgba(35,34,32,0.08)]"
+                        className="absolute right-0 top-7 z-20 min-w-[116px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_6px_18px_rgba(35,34,32,0.08)]"
                       >
                         {onEdit && (
                           <button
@@ -230,7 +260,7 @@ export function TodoRow({
                               setMenuOpen(false)
                               onDelete(item.id)
                             }}
-                            className="flex w-full items-center px-3 py-1.5 text-left text-[12.5px] text-[#B26045] hover:bg-[#FDF6F3]"
+                            className="flex w-full items-center px-3 py-1.5 text-left text-[12.5px] text-[#B85D4B] hover:bg-[#FDF6F3]"
                           >
                             削除する
                           </button>
@@ -242,23 +272,28 @@ export function TodoRow({
               )}
             </div>
 
-            {(item.priority === 'Must' ||
-              showDue ||
-              item.tags.length > 0 ||
-              (item.syncState !== 'synced' && item.syncState !== 'local')) && (
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px]">
-                {item.priority === 'Must' && (
-                  <span className="font-medium text-[#B26045]">Must</span>
-                )}
-                {showDue && (
+            {(priorityMeta || dueInfo || item.tags.length > 0 || item.syncStatus === 'pending') && (
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px]">
+                {priorityMeta && (
                   <span
-                    className={
-                      dueInfo.isOverdue && !isCompleted
-                        ? 'font-medium text-[#B26045]'
-                        : dueInfo.isToday && !isCompleted
-                          ? 'text-[#5B7B6F]'
-                          : 'text-[#9A978F]'
-                    }
+                    className="inline-flex items-center gap-1 font-medium"
+                    style={{ color: isCompleted ? '#A5A29A' : priorityMeta.color }}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: isCompleted ? '#C8C5BC' : priorityMeta.color }}
+                      aria-hidden="true"
+                    />
+                    {priorityMeta.label}
+                  </span>
+                )}
+                {dueInfo && (
+                  <span
+                    className={`tabular-nums ${
+                      dueInfo.isUrgent && !isCompleted
+                        ? 'font-medium text-[#B85D4B]'
+                        : 'text-[#8A877F]'
+                    }`}
                   >
                     {dueInfo.label}
                   </span>
@@ -268,9 +303,6 @@ export function TodoRow({
                     #{tag}
                   </span>
                 ))}
-                {item.syncState !== 'synced' && item.syncState !== 'local' && (
-                  <span className="text-[#B8734A]">未同期</span>
-                )}
               </div>
             )}
           </div>

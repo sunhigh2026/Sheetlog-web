@@ -1,4 +1,11 @@
-import type { DiaryEntry, TodoItem } from '../types/sheetlog'
+import {
+  getMoodLabel,
+  priorityToJa,
+  type DiaryEntry,
+  type TodoItem,
+  type TodoPriority,
+  type TodoSortKey,
+} from '../types/sheetlog'
 
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const
 
@@ -19,6 +26,7 @@ export function getNowDateTime(): {
   time: string
   createdAt: string
   year: number
+  iso: string
 } {
   const now = new Date()
   const date = formatDateLocal(now)
@@ -28,6 +36,7 @@ export function getNowDateTime(): {
     time,
     createdAt: `${date} ${time}`,
     year: now.getFullYear(),
+    iso: now.toISOString(),
   }
 }
 
@@ -41,6 +50,34 @@ export function addDays(dateStr: string, offsetDays: number): string {
   const dt = new Date(y, m - 1, d)
   dt.setDate(dt.getDate() + offsetDays)
   return formatDateLocal(dt)
+}
+
+/**
+ * Upcoming Sunday (returns today if today is Sunday).
+ */
+export function getWeekendDateString(today = getTodayDateString()): string {
+  const [y, m, d] = today.split('-').map(Number)
+  if (!y || !m || !d) return today
+  const dt = new Date(y, m - 1, d)
+  const dow = dt.getDay() // 0 Sun .. 6 Sat
+  if (dow === 0) return today
+  return addDays(today, 7 - dow)
+}
+
+/**
+ * Monday start of the current week (YYYY-MM-DD).
+ */
+export function getStartOfWeekDate(today = getTodayDateString()): string {
+  const [y, m, d] = today.split('-').map(Number)
+  if (!y || !m || !d) return today
+  const dt = new Date(y, m - 1, d)
+  const dow = dt.getDay()
+  const diffToMon = dow === 0 ? -6 : 1 - dow
+  return addDays(today, diffToMon)
+}
+
+export function getDaysInMonth(year: number, monthIndex: number): number {
+  return new Date(year, monthIndex + 1, 0).getDate()
 }
 
 export function getJapaneseWeekday(dateStr: string): string {
@@ -59,27 +96,7 @@ export function formatDisplayDate(dateStr: string, includeYear = false): string 
   const [y, m, d] = dateStr.split('-').map(Number)
   if (!y || !m || !d) return dateStr
   const wd = getJapaneseWeekday(dateStr)
-  return includeYear ? `${y}年${m}月${d}日 (${wd})` : `${m}月${d}日 (${wd})`
-}
-
-export function formatDueDateLabel(dueDate: string, today = getTodayDateString()): {
-  label: string
-  isOverdue: boolean
-  isToday: boolean
-} {
-  if (!dueDate || dueDate === 'なし') {
-    return { label: '期限なし', isOverdue: false, isToday: false }
-  }
-  if (dueDate < today) {
-    return { label: `期限切れ ${formatShortDate(dueDate)}`, isOverdue: true, isToday: false }
-  }
-  if (dueDate === today) {
-    return { label: '今日まで', isOverdue: false, isToday: true }
-  }
-  if (dueDate === addDays(today, 1)) {
-    return { label: '明日まで', isOverdue: false, isToday: false }
-  }
-  return { label: formatShortDate(dueDate), isOverdue: false, isToday: false }
+  return includeYear ? `${y}年${m}月${d}日（${wd}）` : `${m}月${d}日（${wd}）`
 }
 
 export function formatShortDate(dateStr: string): string {
@@ -94,6 +111,23 @@ export function formatSlashDate(dateStr: string): string {
   const parts = dateStr.split('-')
   if (parts.length !== 3) return dateStr
   return `${parts[0]}/${parts[1]}/${parts[2]}`
+}
+
+export function formatTodoDueDate(
+  dueDate: string | null | undefined,
+  today = getTodayDateString(),
+): { label: string; isUrgent: boolean; isOverdue: boolean; isToday: boolean } | null {
+  if (!dueDate) return null
+  const short = formatShortDate(dueDate)
+  const wd = getJapaneseWeekday(dueDate)
+  const withDay = `${short}（${wd}）`
+  if (dueDate < today) {
+    return { label: `期限切れ ${withDay}`, isUrgent: true, isOverdue: true, isToday: false }
+  }
+  if (dueDate === today) {
+    return { label: `今日 ${withDay}`, isUrgent: true, isOverdue: false, isToday: true }
+  }
+  return { label: withDay, isUrgent: false, isOverdue: false, isToday: false }
 }
 
 export interface CalendarCell {
@@ -121,58 +155,64 @@ export function getCalendarGrid(year: number, monthIndex: number): CalendarCell[
   return cells
 }
 
-export function calculateStreakDays(entries: DiaryEntry[]): number {
-  const activeDates = new Set<string>()
-  for (const entry of entries) {
-    if (entry.syncState === 'pending_delete') continue
-    if (/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) {
-      activeDates.add(entry.date)
+function priorityRank(priority?: TodoPriority | null): number {
+  if (priority === 'high') return 0
+  if (priority === 'medium') return 1
+  if (priority === 'low') return 2
+  return 3
+}
+
+function dueBucket(dueDate: string | null | undefined, today: string): number {
+  if (!dueDate) return 3 // no due date last
+  if (dueDate < today) return 0 // overdue
+  if (dueDate === today) return 1 // today
+  return 2 // future
+}
+
+export function sortTodoItems(
+  items: TodoItem[],
+  sortKey: TodoSortKey,
+  today = getTodayDateString(),
+): TodoItem[] {
+  return [...items].sort((a, b) => {
+    if (sortKey === 'created') {
+      return b.createdAt.localeCompare(a.createdAt)
     }
-  }
-  if (activeDates.size === 0) return 0
 
-  const today = getTodayDateString()
-  let cursor = activeDates.has(today) ? today : addDays(today, -1)
-  if (!activeDates.has(cursor)) return 0
+    if (sortKey === 'priority') {
+      const pDiff = priorityRank(a.priority) - priorityRank(b.priority)
+      if (pDiff !== 0) return pDiff
+      const aDue = a.dueDate ?? '9999-12-31'
+      const bDue = b.dueDate ?? '9999-12-31'
+      if (aDue !== bDue) return aDue.localeCompare(bDue)
+      return b.createdAt.localeCompare(a.createdAt)
+    }
 
-  let streak = 0
-  while (activeDates.has(cursor)) {
-    streak += 1
-    cursor = addDays(cursor, -1)
-  }
-  return streak
+    // sortKey === 'due': overdue -> today -> future asc -> none; tie-break priority high->low->none
+    const bDiff = dueBucket(a.dueDate, today) - dueBucket(b.dueDate, today)
+    if (bDiff !== 0) return bDiff
+    if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
+      return a.dueDate.localeCompare(b.dueDate)
+    }
+    const pDiff = priorityRank(a.priority) - priorityRank(b.priority)
+    if (pDiff !== 0) return pDiff
+    return b.createdAt.localeCompare(a.createdAt)
+  })
 }
 
 export function selectTodayTodos(todos: TodoItem[], today = getTodayDateString()): TodoItem[] {
   const eligible = todos.filter((todo) => {
-    if (todo.syncState === 'pending_delete') return false
+    if (todo.syncStatus === 'deleted') return false
     if (todo.status === '完了') return false
 
-    const hasDue = Boolean(todo.dueDate && todo.dueDate !== 'なし')
-    const isDueTodayOrOverdue = hasDue && todo.dueDate <= today
-    const isMust = todo.priority === 'Must'
+    const isDueTodayOrOverdue = Boolean(todo.dueDate && todo.dueDate <= today)
+    const isHighPriority = todo.priority === 'high'
     const isCreatedToday = todo.createdAt.startsWith(today)
 
-    return isDueTodayOrOverdue || isMust || isCreatedToday
+    return isDueTodayOrOverdue || isHighPriority || isCreatedToday
   })
 
-  return eligible
-    .sort((a, b) => {
-      const aOverdue = a.dueDate !== 'なし' && a.dueDate < today ? 1 : 0
-      const bOverdue = b.dueDate !== 'なし' && b.dueDate < today ? 1 : 0
-      if (aOverdue !== bOverdue) return bOverdue - aOverdue
-
-      const aMust = a.priority === 'Must' ? 1 : 0
-      const bMust = b.priority === 'Must' ? 1 : 0
-      if (aMust !== bMust) return bMust - aMust
-
-      const aDueToday = a.dueDate === today ? 1 : 0
-      const bDueToday = b.dueDate === today ? 1 : 0
-      if (aDueToday !== bDueToday) return bDueToday - aDueToday
-
-      return b.createdAt.localeCompare(a.createdAt)
-    })
-    .slice(0, 5)
+  return sortTodoItems(eligible, 'due', today).slice(0, 5)
 }
 
 export function sortDiaryEntriesDesc(entries: DiaryEntry[]): DiaryEntry[] {
@@ -181,13 +221,55 @@ export function sortDiaryEntriesDesc(entries: DiaryEntry[]): DiaryEntry[] {
     if (dateCmp !== 0) return dateCmp
     const timeCmp = b.time.localeCompare(a.time)
     if (timeCmp !== 0) return timeCmp
-    return (b.rowNumber ?? 0) - (a.rowNumber ?? 0)
+    return b.updatedAt.localeCompare(a.updatedAt)
   })
 }
 
-export function generateLocalId(prefix: 'diary' | 'todo'): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return `${prefix}_${crypto.randomUUID()}`
+export function formatDiariesForAi(entries: DiaryEntry[], scopeLabel: string): string {
+  const ordered = [...entries].sort((a, b) => {
+    const dateCmp = a.date.localeCompare(b.date)
+    if (dateCmp !== 0) return dateCmp
+    return a.time.localeCompare(b.time)
+  })
+
+  const header = `# SheetLog 日記まとめ（${scopeLabel}・${ordered.length}件）`
+  const blocks = ordered.map((e) => {
+    const meta = [
+      `## ${e.date}（${e.weekday}）${e.time}`,
+      `気分: ${getMoodLabel(e.mood)}（${e.mood}/5）`,
+      e.tags.length > 0 ? `タグ: ${e.tags.map((t) => `#${t}`).join(' ')}` : null,
+    ]
+      .filter(Boolean)
+      .join(' | ')
+    return `${meta}\n${e.body.trim()}`
+  })
+
+  return [header, '', ...blocks.flatMap((b) => [b, ''])].join('\n').trim()
+}
+
+export function splitCreatedAt(createdAt: string): { date: string; time: string } {
+  const match = createdAt.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/)
+  if (match) {
+    return {
+      date: match[1],
+      time: match[2] ? match[2].padStart(5, '0') : '00:00',
+    }
   }
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const now = getNowDateTime()
+  return { date: now.date, time: now.time }
+}
+
+export function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
+export function priorityDisplayTag(priority?: TodoPriority | null): string {
+  return priorityToJa(priority)
 }
