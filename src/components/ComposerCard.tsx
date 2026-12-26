@@ -8,11 +8,12 @@ import {
 } from '../types/sheetlog'
 import {
   addDays,
-  formatDisplayDate,
   formatShortDate,
+  formatSlashDate,
   getNowDateTime,
   getTodayDateString,
 } from '../utils/date'
+import { DateTimePopover } from './DateTimePopover'
 import { MoodIcon } from './MoodIcons'
 
 interface ComposerCardProps {
@@ -44,12 +45,12 @@ export function ComposerCard({
   const [date, setDate] = useState<string>(() => getNowDateTime().date)
   const [time, setTime] = useState<string>(() => getNowDateTime().time)
   const [isManualTime, setIsManualTime] = useState(false)
-  const [editingDateTime, setEditingDateTime] = useState(false)
+  const [datePopoverOpen, setDatePopoverOpen] = useState(false)
 
   const [body, setBody] = useState('')
   const [mood, setMood] = useState<MoodLevel>(3)
   const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [addingTag, setAddingTag] = useState(false)
+  const [tagMenuOpen, setTagMenuOpen] = useState(false)
   const [newTagInput, setNewTagInput] = useState('')
 
   // ToDo mode fields
@@ -60,6 +61,9 @@ export function ComposerCard({
   const [justSavedLabel, setJustSavedLabel] = useState<string | null>(null)
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const dateTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const tagTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const tagMenuRef = useRef<HTMLDivElement | null>(null)
   const newTagInputRef = useRef<HTMLInputElement | null>(null)
   const customDateInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -79,14 +83,30 @@ export function ComposerCard({
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 84), 260)}px`
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 92), 280)}px`
   }, [body])
 
+  // Close tag chooser popover on click outside / Escape
   useEffect(() => {
-    if (addingTag) {
-      newTagInputRef.current?.focus()
+    if (!tagMenuOpen) return
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (tagMenuRef.current?.contains(target)) return
+      if (tagTriggerRef.current?.contains(target)) return
+      setTagMenuOpen(false)
     }
-  }, [addingTag])
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTagMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [tagMenuOpen])
 
   const handleVoiceTranscript = useCallback((transcript: string) => {
     setBody((prev) => {
@@ -103,7 +123,7 @@ export function ComposerCard({
     setDate(now.date)
     setTime(now.time)
     setIsManualTime(false)
-    setEditingDateTime(false)
+    setDatePopoverOpen(false)
   }
 
   const toggleTag = (tag: string) => {
@@ -112,14 +132,13 @@ export function ComposerCard({
     )
   }
 
-  const handleConfirmNewTag = () => {
+  const handleAddTagSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
     const cleaned = newTagInput.trim().replace(/,/g, '')
-    if (cleaned) {
-      onAddCustomTag(cleaned)
-      setSelectedTags((prev) => (prev.includes(cleaned) ? prev : [...prev, cleaned]))
-    }
+    if (!cleaned) return
+    onAddCustomTag(cleaned)
+    setSelectedTags((prev) => (prev.includes(cleaned) ? prev : [...prev, cleaned]))
     setNewTagInput('')
-    setAddingTag(false)
   }
 
   const handleOpenCustomDatePicker = () => {
@@ -170,6 +189,7 @@ export function ComposerCard({
 
       setBody('')
       setSelectedTags([])
+      setTagMenuOpen(false)
       if (mode === 'todo') {
         setPriority('Normal')
         setDueDate('')
@@ -178,13 +198,26 @@ export function ComposerCard({
       }
       resetToNow()
       window.setTimeout(() => setJustSavedLabel(null), 1800)
+
+      // Refocus textarea automatically on PC for smooth continuous entry
+      if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) {
+        window.requestAnimationFrame(() => {
+          textareaRef.current?.focus()
+        })
+      }
     } finally {
       setIsSubmitting(false)
     }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+    // Ignore Japanese IME composition confirmation Enter (including WebKit keyCode 229)
+    if (
+      (e.metaKey || e.ctrlKey) &&
+      e.key === 'Enter' &&
+      !e.nativeEvent.isComposing &&
+      e.keyCode !== 229
+    ) {
       e.preventDefault()
       void handleSubmit()
     }
@@ -194,35 +227,73 @@ export function ComposerCard({
   const tomorrowStr = addDays(todayStr, 1)
   const isCustomDateSelected = Boolean(dueDate && dueDate !== todayStr && dueDate !== tomorrowStr)
   const canSubmit = Boolean(body.trim()) && !isSubmitting
+  const isMac =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
   return (
     <section aria-label="記録入力" className="paper-card px-5 pt-4 pb-5">
-      {/* Top Meta Row: DateTime + Now reset */}
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setEditingDateTime((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-md py-0.5 text-[12.5px] text-[#78756E] transition-colors hover:text-[#232220] focus:outline-none"
-          title="タップして日時を変更"
-        >
-          <span className="tabular-nums">
-            {formatDisplayDate(date)} {time}
-          </span>
-          <svg
-            width="11"
-            height="11"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`text-[#B0ADA5] transition-transform ${editingDateTime ? 'rotate-180' : ''}`}
-            aria-hidden="true"
+      {/* Top Row: Calendar + YYYY/MM/DD HH:mm ∨ (unified popover) + pill '今' button */}
+      <div className="flex items-center justify-between gap-2 border-b border-[#F0EEE7] pb-3">
+        <div className="relative">
+          <button
+            ref={dateTriggerRef}
+            type="button"
+            onClick={() => setDatePopoverOpen((v) => !v)}
+            aria-expanded={datePopoverOpen}
+            aria-haspopup="dialog"
+            className="inline-flex items-center gap-1.5 rounded-lg py-0.5 text-[13.5px] font-medium text-[#5B5852] transition-colors hover:text-[#232220] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
+            title="タップして日時を変更"
           >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="text-[#8A877F]"
+              aria-hidden="true"
+            >
+              <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+              <path d="M8 3.5V6.5M16 3.5V6.5M3.5 10h17" />
+            </svg>
+            <span className="tabular-nums">
+              {formatSlashDate(date)} {time}
+            </span>
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`text-[#A5A29A] transition-transform ${datePopoverOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          <DateTimePopover
+            open={datePopoverOpen}
+            date={date}
+            time={time}
+            triggerRef={dateTriggerRef}
+            onChangeDate={(nextDate) => {
+              setDate(nextDate)
+              setIsManualTime(true)
+            }}
+            onChangeTime={(nextTime) => {
+              setTime(nextTime)
+              setIsManualTime(true)
+            }}
+            onClose={() => setDatePopoverOpen(false)}
+          />
+        </div>
 
         <div className="flex items-center gap-2.5">
           {justSavedLabel && (
@@ -231,10 +302,10 @@ export function ComposerCard({
           <button
             type="button"
             onClick={resetToNow}
-            className={`rounded-full px-2 py-0.5 text-[11.5px] transition-colors focus:outline-none ${
-              isManualTime || editingDateTime
-                ? 'bg-[#EEF3F1] font-medium text-[#5B7B6F]'
-                : 'text-[#A5A29A] hover:bg-[#F4F2EC] hover:text-[#232220]'
+            className={`rounded-full px-3 py-1 text-[12px] leading-none transition-colors focus:outline-none ${
+              isManualTime
+                ? 'bg-[#EEF3F1] font-medium text-[#5B7B6F] hover:bg-[#E1ECE8]'
+                : 'bg-[#EFEDE7] text-[#78756E] hover:bg-[#E6E3DB] hover:text-[#232220]'
             }`}
           >
             今
@@ -242,45 +313,8 @@ export function ComposerCard({
         </div>
       </div>
 
-      {/* Inline Date & Time editor (hairline divider, no nested box) */}
-      {editingDateTime && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[#F0EEE7] pt-2.5">
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => {
-              if (e.target.value) {
-                setDate(e.target.value)
-                setIsManualTime(true)
-              }
-            }}
-            aria-label="日付"
-            className="h-7 rounded-lg border border-[#E6E3DA] bg-white px-2 text-[12px] text-[#232220] focus:border-[#5B7B6F] focus:outline-none"
-          />
-          <input
-            type="time"
-            value={time}
-            onChange={(e) => {
-              if (e.target.value) {
-                setTime(e.target.value)
-                setIsManualTime(true)
-              }
-            }}
-            aria-label="時刻"
-            className="h-7 rounded-lg border border-[#E6E3DA] bg-white px-2 text-[12px] text-[#232220] focus:border-[#5B7B6F] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => setEditingDateTime(false)}
-            className="ml-auto text-[12px] font-medium text-[#5B7B6F] hover:opacity-80"
-          >
-            閉じる
-          </button>
-        </div>
-      )}
-
-      {/* Direct-on-paper writing surface (no beige box) */}
-      <div className="relative mt-2.5">
+      {/* Direct-on-paper writing surface + soft warm circle mic button */}
+      <div className="relative mt-3">
         <textarea
           ref={textareaRef}
           id="sheetlog-composer-body"
@@ -290,10 +324,10 @@ export function ComposerCard({
           rows={3}
           placeholder={
             mode === 'diary'
-              ? 'いまの気持ちや出来事を、ひとこと書き留める…'
-              : 'やることを書き留める…'
+              ? 'いま思いついたことを書く…'
+              : 'やることを書く…'
           }
-          className="w-full resize-none border-0 bg-transparent px-0 py-1 pr-8 text-[15px] leading-[1.75] text-[#232220] placeholder:text-[#B0ADA5] focus:outline-none"
+          className="w-full resize-none border-0 bg-transparent px-0 py-1 pr-10 text-[15px] leading-[1.75] text-[#232220] placeholder:text-[#B0ADA5] focus:outline-none"
         />
 
         {speech.isSupported && (
@@ -302,10 +336,10 @@ export function ComposerCard({
             onClick={speech.toggle}
             aria-label={speech.isListening ? '音声入力を停止' : '音声で入力する'}
             title={speech.isListening ? '音声入力中（タップで停止）' : '音声入力'}
-            className={`absolute right-0 bottom-1.5 flex h-7 w-7 items-center justify-center rounded-full transition-colors focus:outline-none ${
+            className={`absolute right-0 bottom-1.5 flex h-8 w-8 items-center justify-center rounded-full transition-colors focus:outline-none ${
               speech.isListening
                 ? 'voice-pulse bg-[#5B7B6F] text-white'
-                : 'text-[#B0ADA5] hover:bg-[#F4F2EC] hover:text-[#232220]'
+                : 'bg-[#F1EFE9] text-[#8A877F] hover:bg-[#E7E4DC] hover:text-[#232220]'
             }`}
           >
             <svg
@@ -327,7 +361,7 @@ export function ComposerCard({
         )}
       </div>
 
-      {/* Hairline divider before mode & tag controls */}
+      {/* Mode switch & clean tag controls */}
       <div className="mt-2 border-t border-[#F0EEE7] pt-3.5">
         {/* Slim 36px Segmented Switch: 日記 | ToDo */}
         <div
@@ -366,67 +400,93 @@ export function ComposerCard({
           </button>
         </div>
 
-        {/* Single-line horizontal scrollable tag strip (h-7 = 28px, delicate 12px text) */}
-        <div className="no-scrollbar mt-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5">
-          {availableTags.map((tag) => {
-            const active = selectedTags.includes(tag)
-            return (
+        {/* Tags: show only '+ タグを追加' and selected tags (matches Android app cleanly) */}
+        <div className="relative mt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {selectedTags.map((tag) => (
               <button
                 key={tag}
                 type="button"
                 onClick={() => toggleTag(tag)}
-                className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none ${
-                  active
-                    ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                    : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1] hover:text-[#232220]'
-                }`}
+                title={`#${tag} を外す`}
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-[#EEF3F1] px-2.5 text-[12px] font-medium leading-none text-[#3F5C51] transition-colors hover:bg-[#E1ECE8] focus:outline-none"
               >
-                #{tag}
+                <span>#{tag}</span>
+                <span className="text-[11px] text-[#6F8E82]" aria-hidden="true">
+                  ×
+                </span>
               </button>
-            )
-          })}
+            ))}
 
-          {addingTag ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                handleConfirmNewTag()
-              }}
-              className="inline-flex shrink-0 items-center"
-            >
-              <input
-                ref={newTagInputRef}
-                type="text"
-                value={newTagInput}
-                onChange={(e) => setNewTagInput(e.target.value)}
-                onBlur={handleConfirmNewTag}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    setNewTagInput('')
-                    setAddingTag(false)
-                  }
-                }}
-                placeholder="タグ名"
-                maxLength={20}
-                className="h-7 w-24 rounded-full border border-[#5B7B6F] bg-white px-2.5 text-[12px] text-[#232220] placeholder:text-[#B0ADA5] focus:outline-none"
-              />
-            </form>
-          ) : (
             <button
+              ref={tagTriggerRef}
               type="button"
-              onClick={() => setAddingTag(true)}
-              className="inline-flex h-7 shrink-0 items-center rounded-full border border-dashed border-[#D6D3C9] px-2.5 text-[12px] leading-none text-[#8A877F] transition-colors hover:border-[#5B7B6F] hover:text-[#5B7B6F] focus:outline-none"
+              onClick={() => setTagMenuOpen((v) => !v)}
+              aria-expanded={tagMenuOpen}
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-3 text-[12px] leading-none text-[#78756E] transition-colors hover:border-[#CFCBC1] hover:text-[#232220] focus:outline-none"
             >
-              + タグ
+              <span>+ タグを追加</span>
             </button>
+          </div>
+
+          {tagMenuOpen && (
+            <div
+              ref={tagMenuRef}
+              className="popover-enter absolute left-0 top-full z-40 mt-2 w-[272px] max-w-full rounded-[14px] border border-[#E6E3DA] bg-[#FFFFFF] p-3 shadow-[0_10px_28px_rgba(35,34,32,0.09)]"
+            >
+              {availableTags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pb-2.5">
+                  {availableTags.map((tag) => {
+                    const active = selectedTags.includes(tag)
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleTag(tag)}
+                        className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none ${
+                          active
+                            ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                            : 'border-[#E6E3DA] bg-[#FAF9F5] text-[#78756E] hover:border-[#CFCBC1] hover:text-[#232220]'
+                        }`}
+                      >
+                        #{tag}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              <form
+                onSubmit={handleAddTagSubmit}
+                className="flex items-center gap-1.5 border-t border-[#F0EEE7] pt-2.5"
+              >
+                <input
+                  ref={newTagInputRef}
+                  type="text"
+                  value={newTagInput}
+                  onChange={(e) => setNewTagInput(e.target.value)}
+                  placeholder="新しいタグ…"
+                  maxLength={20}
+                  aria-label="新しいタグ名"
+                  className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#E6E3DA] bg-[#FAF9F5] px-2.5 text-[12px] text-[#232220] placeholder:text-[#B0ADA5] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!newTagInput.trim()}
+                  className="h-8 shrink-0 rounded-[8px] bg-[#232220] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#353431] disabled:bg-[#E9E7E0] disabled:text-[#ABA8A0]"
+                >
+                  追加
+                </button>
+              </form>
+            </div>
           )}
         </div>
       </div>
 
-      {/* Hairline divider before Mood or ToDo options */}
-      <div className="mt-3 border-t border-[#F0EEE7] pt-3.5">
+      {/* Mood (Diary) or Priority & Due (ToDo) */}
+      <div className="mt-3.5">
         {mode === 'diary' ? (
-          /* Clean 5-stage Mood Selector (transparent idle, subtle paper tint on active) */
+          /* Borderless floating 5-stage Mood Selector */
           <div role="radiogroup" aria-label="気分を選択" className="grid grid-cols-5 gap-1">
             {MOOD_LIST.map((m) => {
               const selected = mood === m.level
@@ -438,12 +498,12 @@ export function ComposerCard({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => setMood(m.level)}
-                  className={`flex flex-col items-center justify-center gap-1 rounded-[10px] border py-2 transition-colors focus:outline-none ${
+                  className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5 transition-all duration-150 focus:outline-none ${
                     selected
                       ? isBest
-                        ? 'border-[#F1D8C5] bg-[#FDF0E6] text-[#B66843]'
-                        : 'border-[#E3E0D6] bg-[#F3F1EB] text-[#232220]'
-                      : 'border-transparent bg-transparent text-[#A5A29A] hover:bg-[#FAF9F5] hover:text-[#78756E]'
+                        ? 'bg-[#FDF0E6] text-[#B66843] shadow-[0_1px_6px_rgba(208,122,84,0.12)]'
+                        : 'bg-[#F3F1EB] text-[#232220] shadow-[0_1px_4px_rgba(35,34,32,0.05)]'
+                      : 'bg-transparent text-[#A5A29A] hover:bg-[#FAF9F5] hover:text-[#78756E]'
                   }`}
                 >
                   <MoodIcon level={m.level} size={22} active={selected} />
@@ -459,8 +519,8 @@ export function ComposerCard({
             })}
           </div>
         ) : (
-          /* Flat 2-row ToDo options directly on paper (no inner box, no native date input chrome) */
-          <div className="space-y-2.5">
+          /* Flat 2-row ToDo options directly on paper */
+          <div className="space-y-2.5 border-t border-[#F0EEE7] pt-3">
             {/* Row 1: Priority */}
             <div className="flex items-center gap-3">
               <span className="w-8 shrink-0 text-[11.5px] text-[#8A877F]">優先</span>
@@ -525,7 +585,6 @@ export function ComposerCard({
                   明日
                 </button>
 
-                {/* Custom chip button replacing raw native <input type="date"> */}
                 <div className="relative inline-flex shrink-0">
                   <button
                     type="button"
@@ -576,19 +635,18 @@ export function ComposerCard({
           type="button"
           onClick={() => void handleSubmit()}
           disabled={!canSubmit}
-          className={`flex h-11 w-full items-center justify-center gap-2 rounded-[12px] text-[13.5px] font-medium transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/40 ${
+          className={`flex h-11 w-full items-center justify-center rounded-[12px] text-[13.5px] font-medium transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/40 ${
             canSubmit
               ? 'bg-[#232220] text-[#FFFFFF] hover:bg-[#353431] active:bg-[#1A1918]'
               : 'cursor-not-allowed bg-[#E9E7E0] text-[#ABA8A0]'
           }`}
         >
-          <span>{isSubmitting ? '記録中…' : '記録する'}</span>
-          {canSubmit && (
-            <kbd className="hidden rounded border border-white/20 px-1.5 py-0.5 font-sans text-[10px] font-normal text-white/70 sm:inline">
-              ⌘↵
-            </kbd>
-          )}
+          {isSubmitting ? '記録中…' : '記録する'}
         </button>
+
+        <p className="mt-1.5 hidden text-right text-[11px] text-[#B5B2AA] lg:block">
+          {isMac ? '⌘ + Enter' : 'Ctrl + Enter'} で記録
+        </p>
       </div>
     </section>
   )

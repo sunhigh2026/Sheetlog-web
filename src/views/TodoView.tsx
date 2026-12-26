@@ -55,7 +55,7 @@ export function TodoView({
   }, [todos, today])
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-2xl space-y-6">
       <div className="flex items-baseline justify-between px-1">
         <h1 className="text-[16px] font-medium tracking-[0.03em] text-[#232220]">ToDo</h1>
         <span className="text-[12px] tabular-nums text-[#A5A29A]">
@@ -70,9 +70,9 @@ export function TodoView({
         </h2>
 
         {incomplete.length === 0 ? (
-          <div className="rounded-[16px] border border-dashed border-[#E2DFD6] bg-white/40 px-5 py-9 text-center">
-            <p className="text-[13.5px] text-[#8A877F]">未完了のToDoはありません</p>
-          </div>
+          <p className="py-10 text-center text-[13.5px] text-[#9A978F]">
+            未完了のToDoはありません
+          </p>
         ) : (
           <div className="paper-card divide-y divide-[#F0EEE7] px-5 py-1">
             {incomplete.map((item) => (

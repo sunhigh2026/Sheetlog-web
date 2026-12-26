@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   MOOD_LIST,
   type DiaryEntry,
@@ -6,6 +6,8 @@ import {
   type TodoItem,
   type TodoPriority,
 } from '../types/sheetlog'
+import { formatSlashDate } from '../utils/date'
+import { DateTimePopover } from './DateTimePopover'
 import { MoodIcon } from './MoodIcons'
 
 interface EditDiaryModalProps {
@@ -29,6 +31,8 @@ export function EditDiaryModal({
 }: EditDiaryModalProps) {
   const [date, setDate] = useState(entry.date)
   const [time, setTime] = useState(entry.time)
+  const [datePopoverOpen, setDatePopoverOpen] = useState(false)
+  const dateTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [mood, setMood] = useState<MoodLevel>(entry.mood)
   const [tags, setTags] = useState<string[]>(entry.tags)
   const [body, setBody] = useState(entry.body)
@@ -74,18 +78,57 @@ export function EditDiaryModal({
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] px-2.5 py-1.5 text-[13px] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
-          />
-          <input
-            type="time"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] px-2.5 py-1.5 text-[13px] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
+        <div className="relative mt-3 inline-block">
+          <button
+            ref={dateTriggerRef}
+            type="button"
+            onClick={() => setDatePopoverOpen((v) => !v)}
+            aria-expanded={datePopoverOpen}
+            aria-haspopup="dialog"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DA] bg-[#FAF9F5] px-2.5 py-1.5 text-[13px] font-medium text-[#5B5852] transition-colors hover:border-[#CFCBC1] hover:text-[#232220] focus:outline-none"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="text-[#8A877F]"
+              aria-hidden="true"
+            >
+              <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+              <path d="M8 3.5V6.5M16 3.5V6.5M3.5 10h17" />
+            </svg>
+            <span className="tabular-nums">
+              {formatSlashDate(date)} {time}
+            </span>
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`text-[#A5A29A] transition-transform ${datePopoverOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          <DateTimePopover
+            open={datePopoverOpen}
+            date={date}
+            time={time}
+            triggerRef={dateTriggerRef}
+            onChangeDate={setDate}
+            onChangeTime={setTime}
+            onClose={() => setDatePopoverOpen(false)}
           />
         </div>
 

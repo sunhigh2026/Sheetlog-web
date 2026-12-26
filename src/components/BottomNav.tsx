@@ -7,36 +7,65 @@ interface BottomNavProps {
 }
 
 function NavIcon({ id, active }: { id: TabId; active: boolean }) {
-  const sw = active ? 1.75 : 1.5
   switch (id) {
     case 'home':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-8.5Z" />
-          <path d="M9.5 20.5V14h5v6.5" />
+      // 丸＋ (Circle plus) matching Android app
+      return active ? (
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="#232220" />
+          <path d="M12 8.2v7.6M8.2 12h7.6" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      ) : (
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.2" />
+          <path d="M12 8.5v7M8.5 12h7" />
         </svg>
       )
     case 'diary':
+      // 開いた本 (Open book) matching Android app
       return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 4.5h11a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 19V6A1.5 1.5 0 0 1 6 4.5Z" />
-          <path d="M8.5 9h7" />
-          <path d="M8.5 13h7" />
-          <path d="M8.5 17h4.5" />
+        <svg
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={active ? 1.8 : 1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 6.8C10.3 5.4 7.7 4.8 4.2 5.2v12.8c3.4-.4 6 .2 7.8 1.6 1.8-1.4 4.4-2 7.8-1.6V5.2c-3.5-.4-6.1.2-7.8 1.6Z" />
+          <path d="M12 6.8v12.8" />
         </svg>
       )
     case 'todo':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="7" cy="8" r="2.2" />
-          <path d="M12 8h7.5" />
-          <circle cx="7" cy="16" r="2.2" />
-          <path d="M12 16h7.5" />
+      // 丸チェック (Circle check) matching Android app
+      return active ? (
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="#232220" />
+          <path d="M8.3 12.2 10.9 14.8 15.8 9.6" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.2" />
+          <path d="M8.5 12.2 10.9 14.6 15.6 9.8" />
         </svg>
       )
     case 'settings':
+      // 歯車 (Gear) matching Android app
       return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={active ? 1.8 : 1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a1.9 1.9 0 1 1-2.69 2.69l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a1.9 1.9 0 1 1-3.8 0v-.09A1.65 1.65 0 0 0 9.4 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a1.9 1.9 0 1 1-2.69-2.69l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3.6a1.9 1.9 0 1 1 0-3.8h.09A1.65 1.65 0 0 0 5.2 9.4a1.65 1.65 0 0 0-.33-1.82l-.06-.06a1.9 1.9 0 1 1 2.69-2.69l.06.06a1.65 1.65 0 0 0 1.82.33H9.4a1.65 1.65 0 0 0 1-1.51V3.6a1.9 1.9 0 1 1 3.8 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a1.9 1.9 0 1 1 2.69 2.69l-.06.06a1.65 1.65 0 0 0-.33 1.82V9.4a1.65 1.65 0 0 0 1.51 1H21a1.9 1.9 0 1 1 0 3.8h-.09a1.65 1.65 0 0 0-1.51 1Z" />
         </svg>
@@ -55,9 +84,9 @@ export function BottomNav({ activeTab, onSelectTab, incompleteTodoCount }: Botto
   return (
     <nav
       aria-label="モバイルナビゲーション"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E6E3DA] bg-[#F7F6F2]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E6E3DA] bg-[#F7F6F2]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
     >
-      <div className="mx-auto grid h-14 max-w-[600px] grid-cols-4">
+      <div className="mx-auto grid h-[58px] max-w-[600px] grid-cols-4">
         {ITEMS.map((item) => {
           const active = activeTab === item.id
           return (
@@ -80,7 +109,7 @@ export function BottomNav({ activeTab, onSelectTab, incompleteTodoCount }: Botto
                   </span>
                 )}
               </span>
-              <span className={`text-[10px] ${active ? 'font-medium' : 'font-normal'}`}>
+              <span className={`text-[10px] leading-tight ${active ? 'font-medium' : 'font-normal'}`}>
                 {item.label}
               </span>
             </button>

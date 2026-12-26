@@ -23,7 +23,7 @@ export function App() {
   )
 
   const handleSyncBadgeClick = () => {
-    if (sheetLog.user && sheetLog.headerSyncStatus === 'unsynced') {
+    if (sheetLog.user) {
       void sheetLog.syncNow()
     } else {
       setActiveTab('settings')
@@ -45,14 +45,13 @@ export function App() {
   return (
     <div className="min-h-dvh bg-[#F7F6F2] text-[#232220]">
       <Header
-        streakDays={sheetLog.streakDays}
         syncStatus={sheetLog.headerSyncStatus}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onSyncBadgeClick={handleSyncBadgeClick}
       />
 
-      <main className="mx-auto max-w-[600px] px-4 pt-4 pb-24 sm:px-5 md:pt-6 md:pb-14">
+      <main className="mx-auto w-full max-w-[600px] px-4 pt-2 pb-24 sm:px-5 lg:max-w-[1100px] lg:px-8 lg:pt-8 lg:pb-14">
         {/* Quiet notice or error banner (outside settings tab so user stays calmly informed) */}
         {sheetLog.authNotice && (
           <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#E6E4DD] bg-white px-3.5 py-2.5 text-[12.5px] text-[#78756E]">
@@ -110,6 +109,7 @@ export function App() {
             onEditTodo={setEditingTodo}
             onDeleteTodo={handleDeleteTodo}
             onOpenTodoTab={() => setActiveTab('todo')}
+            onOpenDiaryTab={() => setActiveTab('diary')}
           />
         )}
 

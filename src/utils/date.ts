@@ -90,6 +90,37 @@ export function formatShortDate(dateStr: string): string {
   return `${m}/${d}`
 }
 
+export function formatSlashDate(dateStr: string): string {
+  const parts = dateStr.split('-')
+  if (parts.length !== 3) return dateStr
+  return `${parts[0]}/${parts[1]}/${parts[2]}`
+}
+
+export interface CalendarCell {
+  date: string
+  day: number
+  inMonth: boolean
+}
+
+export function getCalendarGrid(year: number, monthIndex: number): CalendarCell[] {
+  const firstOfMonth = new Date(year, monthIndex, 1)
+  const startOffset = firstOfMonth.getDay() // 0 (Sun) - 6 (Sat)
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
+  const totalCells = startOffset + daysInMonth > 35 ? 42 : 35
+
+  const cells: CalendarCell[] = []
+  const cursor = new Date(year, monthIndex, 1 - startOffset)
+  for (let i = 0; i < totalCells; i += 1) {
+    cells.push({
+      date: formatDateLocal(cursor),
+      day: cursor.getDate(),
+      inMonth: cursor.getMonth() === monthIndex && cursor.getFullYear() === year,
+    })
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return cells
+}
+
 export function calculateStreakDays(entries: DiaryEntry[]): number {
   const activeDates = new Set<string>()
   for (const entry of entries) {

@@ -1,7 +1,7 @@
 import type { HeaderSyncStatus, TabId } from '../types/sheetlog'
+import { BrandMark } from './BrandMark'
 
 interface HeaderProps {
-  streakDays: number
   syncStatus: HeaderSyncStatus
   activeTab: TabId
   onSelectTab: (tab: TabId) => void
@@ -24,27 +24,31 @@ function SyncBadge({
 }) {
   const config: Record<
     HeaderSyncStatus,
-    { label: string; dotClass: string; textClass: string }
+    { label: string; dotClass: string; textClass: string; showDotOnMobile: boolean }
   > = {
     local: {
       label: 'ローカル',
       dotClass: 'bg-[#B8B4AC]',
-      textClass: 'text-[#8A877F]',
+      textClass: 'text-[#9A978F]',
+      showDotOnMobile: false,
     },
     syncing: {
       label: '同期中',
       dotClass: 'border-[1.5px] border-[#5B7B6F] border-t-transparent animate-spin bg-transparent',
       textClass: 'text-[#5B7B6F]',
+      showDotOnMobile: true,
     },
     synced: {
       label: '同期完了',
       dotClass: 'bg-[#5B7B6F]',
       textClass: 'text-[#5B7B6F]',
+      showDotOnMobile: false,
     },
     unsynced: {
       label: '未同期あり',
       dotClass: 'bg-[#C87A4B]',
       textClass: 'text-[#A66037]',
+      showDotOnMobile: false,
     },
   }
 
@@ -54,79 +58,75 @@ function SyncBadge({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11.5px] transition-colors hover:bg-[#ECEAE2]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 ${c.textClass}`}
-      title={status === 'local' ? '設定からGoogle連携できます' : '同期状態を確認'}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[12.5px] transition-colors hover:bg-[#ECEAE2]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 lg:text-[12px] ${c.textClass}`}
+      title={status === 'local' ? '設定からGoogle連携できます' : 'クリックして手動同期'}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${c.dotClass}`} aria-hidden="true" />
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${c.dotClass} ${
+          c.showDotOnMobile ? 'inline-block' : 'hidden lg:inline-block'
+        }`}
+        aria-hidden="true"
+      />
       <span>{c.label}</span>
     </button>
   )
 }
 
 export function Header({
-  streakDays,
   syncStatus,
   activeTab,
   onSelectTab,
   onSyncBadgeClick,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 bg-[#F7F6F2]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[600px] items-center justify-between px-4 sm:px-5">
-        {/* Masthead + minimal streak dot */}
-        <div className="flex items-baseline gap-3">
-          <button
-            type="button"
-            onClick={() => onSelectTab('home')}
-            className="font-brand text-[21px] font-medium tracking-[0.06em] text-[#232220] transition-opacity hover:opacity-75 focus:outline-none"
-          >
+    <header className="sticky top-0 z-30 bg-[#F7F6F2]/92 backdrop-blur-md lg:border-b lg:border-[#E6E3DA]/70">
+      <div className="mx-auto flex h-14 max-w-[600px] items-center justify-between px-4 sm:px-5 lg:h-16 lg:max-w-[1100px] lg:px-8">
+        {/* Left: Android-matched icon only on mobile; icon + subtle SheetLog wordmark on PC */}
+        <button
+          type="button"
+          onClick={() => onSelectTab('home')}
+          aria-label="SheetLog ホーム"
+          className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
+        >
+          <BrandMark size={34} className="lg:h-[30px] lg:w-[30px]" />
+          <span className="hidden font-brand text-[18px] font-medium tracking-[0.05em] text-[#232220] lg:inline">
             SheetLog
-          </button>
-
-          <span
-            className="inline-flex items-center gap-1.5 text-[11.5px] tabular-nums text-[#8A877F]"
-            title={`連続記録 ${streakDays}日`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                streakDays > 0 ? 'bg-[#5B7B6F]' : 'bg-[#CBC8C0]'
-              }`}
-              aria-hidden="true"
-            />
-            <span>{streakDays}日</span>
           </span>
-        </div>
+        </button>
+
+        {/* Center (PC >= 1024px only): minimal underline text navigation */}
+        <nav
+          aria-label="メインナビゲーション"
+          className="hidden h-full items-center gap-7 lg:flex"
+        >
+          {DESKTOP_TABS.map((tab) => {
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectTab(tab.id)}
+                className={`relative flex h-full items-center px-0.5 text-[13.5px] transition-colors focus:outline-none focus-visible:text-[#232220] ${
+                  isActive
+                    ? 'font-medium text-[#232220]'
+                    : 'text-[#8A877F] hover:text-[#232220]'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {isActive && (
+                  <span
+                    className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#232220]"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            )
+          })}
+        </nav>
 
         {/* Right: Quiet sync status */}
         <SyncBadge status={syncStatus} onClick={onSyncBadgeClick} />
       </div>
-
-      {/* Desktop understated navigation row */}
-      <nav
-        aria-label="メインナビゲーション"
-        className="mx-auto hidden max-w-[600px] items-center gap-5 border-b border-[#E6E3DA]/55 px-4 pb-2 sm:px-5 md:flex"
-      >
-        {DESKTOP_TABS.map((tab) => {
-          const isActive = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onSelectTab(tab.id)}
-              className={`relative pb-1 text-[13px] transition-colors focus:outline-none focus-visible:text-[#232220] ${
-                isActive
-                  ? 'font-medium text-[#232220]'
-                  : 'text-[#8A877F] hover:text-[#232220]'
-              }`}
-            >
-              {tab.label}
-              {isActive && (
-                <span className="absolute inset-x-0 -bottom-[9px] h-[1.5px] bg-[#232220]" />
-              )}
-            </button>
-          )
-        })}
-      </nav>
     </header>
   )
 }

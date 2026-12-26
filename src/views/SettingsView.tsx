@@ -117,7 +117,7 @@ export function SettingsView({
   )
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full max-w-2xl space-y-5">
       <h1 className="px-1 text-[16px] font-medium tracking-[0.03em] text-[#232220]">設定</h1>
 
       {/* Quiet error guidance */}
