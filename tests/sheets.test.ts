@@ -789,4 +789,65 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       priority: 'high',
     })
   })
+
+  it('writes new rows strictly starting at column A even when existing rows have empty IDs', async () => {
+    const putCalls: Array<{ url: string; body: { range?: string; values?: unknown[][] } }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const bodyStr = typeof init?.body === 'string' ? init.body : undefined
+
+      if (url.includes('/drive/v3/files') && method === 'GET') {
+        if (url.includes('application%2Fvnd.google-apps.folder')) {
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
+        }
+        return jsonRes({ files: [{ id: 'ss-2026', name: 'Logpia 2026' }] })
+      }
+      if (url.includes('fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [
+            { properties: { sheetId: 1, title: DIARY_SHEET_TITLE, gridProperties: { rowCount: 1000 } } },
+          ],
+        })
+      }
+      if (url.includes('/values/') && method === 'GET') {
+        return jsonRes({
+          values: [
+            [...DIARY_HEADERS],
+            ['', '2026-12-26 09:00', '手打ち行（ID空欄）', '', ''],
+          ],
+        })
+      }
+      if (url.includes('/values/') && method === 'PUT') {
+        putCalls.push({
+          url,
+          body: JSON.parse(bodyStr ?? '{}') as { range?: string; values?: unknown[][] },
+        })
+        return jsonRes({})
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    })
+
+    await pushBatchAndPull('tok', 2026, [
+      {
+        id: 'd-new-after-manual',
+        type: 'diary',
+        date: '2026-12-27',
+        time: '12:00',
+        body: '新しい本文',
+        tags: ['日常'],
+        mood: 4,
+        updatedAt: SYNCED_AT,
+        syncStatus: 'pending',
+      },
+    ])
+
+    expect(putCalls).toHaveLength(1)
+    expect(putCalls[0].url).toContain('valueInputOption=RAW')
+    expect(putCalls[0].url).toContain(encodeURIComponent('!A3:E3'))
+    expect(putCalls[0].body.values).toEqual([
+      ['d-new-after-manual', '2026-12-27 12:00', '新しい本文', '日常', 4],
+    ])
+  })
 })
