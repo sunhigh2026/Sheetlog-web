@@ -134,12 +134,10 @@ export function TodoView({
           </button>
         </div>
 
-        {(quickText.trim() || quickDue || quickPriority) && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[#F0EEE7] pt-2.5">
-            <DueDateChip value={quickDue} onChange={setQuickDue} />
-            <PriorityChip value={quickPriority} onChange={setQuickPriority} />
-          </div>
-        )}
+        <div className="mt-2.5 space-y-2 border-t border-[#F0EEE7] pt-2.5">
+          <DueDateChip value={quickDue} onChange={setQuickDue} today={today} />
+          <PriorityChip value={quickPriority} onChange={setQuickPriority} />
+        </div>
       </form>
 
       {/* Top Controls: Segment switch + Sort chips */}

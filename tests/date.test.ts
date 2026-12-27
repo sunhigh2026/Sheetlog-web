@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TodoItem } from '../src/types/sheetlog'
-import { formatTodoDueDate, selectTodayTodos, sortTodoItems } from '../src/utils/date'
+import { formatTodoDueDate, parseDateParts, selectTodayTodos, sortTodoItems } from '../src/utils/date'
 
 function todo(partial: Partial<TodoItem> & { id: string }): TodoItem {
   return {
@@ -86,5 +86,22 @@ describe('date and todo helpers', () => {
       isToday: false,
     })
     expect(formatTodoDueDate(null, today)).toBeNull()
+  })
+
+  it('parses valid YYYY-MM-DD parts and falls back to today for invalid inputs', () => {
+    expect(parseDateParts('2026-12-27')).toEqual({ year: 2026, month: 12, day: 27 })
+    expect(parseDateParts('2024-02-29')).toEqual({ year: 2024, month: 2, day: 29 })
+
+    const now = new Date()
+    const expectedToday = {
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      day: now.getDate(),
+    }
+    expect(parseDateParts('invalid')).toEqual(expectedToday)
+    expect(parseDateParts('1969-12-31')).toEqual(expectedToday)
+    expect(parseDateParts('2026-13-01')).toEqual(expectedToday)
+    expect(parseDateParts('2026-00-10')).toEqual(expectedToday)
+    expect(parseDateParts('2026-05-32')).toEqual(expectedToday)
   })
 })

@@ -9,9 +9,26 @@ import {
 
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const
 
-function pad2(n: number): string {
+export function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
+
+export function parseDateParts(dateStr: string): { year: number; month: number; day: number } {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  if (y >= 1970 && y <= 2999 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+    return { year: y, month: m, day: d }
+  }
+  const now = new Date()
+  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }
+}
+
+export const DIAL_MONTH_OPTIONS: Array<{ value: number; label: string }> = Array.from(
+  { length: 12 },
+  (_, i) => ({
+    value: i + 1,
+    label: `${i + 1}`,
+  }),
+)
 
 export function formatDateLocal(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`

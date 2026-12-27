@@ -11,7 +11,7 @@ function normalizePath(pathname: string): AppRoute {
 }
 
 const ROUTE_TITLES: Record<AppRoute, string> = {
-  '/': 'SheetLog｜自分のGoogleスプレッドシートに自動で貯まる無料の日記・ToDoアプリ',
+  '/': 'SheetLog｜Googleスプレッドシートに自動で貯まる日記・ToDoアプリ',
   '/app': 'SheetLog',
   '/privacy': 'プライバシーポリシー｜SheetLog',
   '/terms': '利用規約｜SheetLog',

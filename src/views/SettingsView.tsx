@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { PwaSettingsCard } from '../components/PwaInstallGuide'
+import { TagManagerCard } from '../components/TagManagerCard'
 import type { AppRoute } from '../hooks/usePathname'
 import type { PwaInstallState } from '../hooks/usePwaInstall'
 import type { AuthUser, SyncError } from '../types/sheetlog'
@@ -14,7 +15,14 @@ interface SettingsViewProps {
   syncError: SyncError | null
   diaryCount: number
   todoCount: number
+  allTags: string[]
+  topTags: string[]
+  tagUsageCounts: Record<string, number>
   pwa: PwaInstallState
+  onAddTag: (tag: string) => boolean
+  onRenameTag: (oldTag: string, newTag: string) => boolean
+  onReorderTags: (nextOrder: string[]) => void
+  onDeleteTag: (tag: string) => void
   onConnectGoogle: () => void
   onDisconnectGoogle: () => Promise<void>
   onSyncNow: () => Promise<boolean>
@@ -84,7 +92,14 @@ export function SettingsView({
   syncError,
   diaryCount,
   todoCount,
+  allTags,
+  topTags,
+  tagUsageCounts,
   pwa,
+  onAddTag,
+  onRenameTag,
+  onReorderTags,
+  onDeleteTag,
   onConnectGoogle,
   onDisconnectGoogle,
   onSyncNow,
@@ -343,6 +358,17 @@ export function SettingsView({
           </div>
         )}
       </section>
+
+      {/* Tag management (add, rename, reorder, delete) */}
+      <TagManagerCard
+        tags={allTags}
+        topTags={topTags}
+        usageCounts={tagUsageCounts}
+        onAddTag={onAddTag}
+        onRenameTag={onRenameTag}
+        onReorderTags={onReorderTags}
+        onDeleteTag={onDeleteTag}
+      />
 
       {/* OS-aware PWA Home Screen Install Card (hidden when already installed) */}
       <PwaSettingsCard pwa={pwa} />

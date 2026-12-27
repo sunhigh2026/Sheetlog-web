@@ -5,6 +5,7 @@ import {
   loadCachedTodos,
   loadFirstRecordTipDismissed,
   loadFolderUrl,
+  loadGuestMode,
   loadLastSyncedAt,
   loadSavedTags,
   loadSpreadsheetUrl,
@@ -13,6 +14,7 @@ import {
   saveCachedTodos,
   saveFirstRecordTipDismissed,
   saveFolderUrl,
+  saveGuestMode,
   saveLastSyncedAt,
   saveSpreadsheetUrl,
   saveTags,
@@ -55,6 +57,12 @@ import {
   sortDiaryEntriesDesc,
   splitCreatedAt,
 } from '../utils/date'
+import {
+  cleanTagName,
+  computeTagUsageCounts,
+  getTopFrequentTags,
+  replaceTagInList,
+} from '../utils/tags'
 
 export interface AddDiaryInput {
   date: string
@@ -118,6 +126,7 @@ export function useSheetLog() {
 
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
+  const [guestMode, setGuestMode] = useState<boolean>(() => loadGuestMode())
   const [isSyncing, setIsSyncing] = useState(false)
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -135,6 +144,8 @@ export function useSheetLog() {
 
   const diaryRef = useRef(diary)
   const todosRef = useRef(todos)
+  const customTagsRef = useRef(customTags)
+  const tagsDirtyRef = useRef(false)
   const userRef = useRef(user)
   const spreadsheetUrlRef = useRef(spreadsheetUrl)
   const currentYearRef = useRef(currentYear)
@@ -156,6 +167,14 @@ export function useSheetLog() {
     todosRef.current = todos
     saveCachedTodos(todos)
   }, [todos])
+
+  useEffect(() => {
+    customTagsRef.current = customTags
+    if (tagsDirtyRef.current) {
+      tagsDirtyRef.current = false
+      saveTags(customTags)
+    }
+  }, [customTags])
 
   useEffect(() => {
     userRef.current = user
@@ -198,15 +217,30 @@ export function useSheetLog() {
     return Array.from(set)
   }, [customTags, diary, todos])
 
-  const addCustomTag = useCallback((tag: string) => {
-    const cleaned = tag.trim().replace(/,/g, '')
-    if (!cleaned) return
-    setCustomTags((prev) => {
-      if (prev.includes(cleaned)) return prev
-      const next = [...prev, cleaned]
-      saveTags(next)
-      return next
-    })
+  const tagUsageCounts = useMemo(
+    () => computeTagUsageCounts(diary, todos),
+    [diary, todos],
+  )
+
+  const topTags = useMemo(
+    () => getTopFrequentTags(allTags, tagUsageCounts, 5),
+    [allTags, tagUsageCounts],
+  )
+
+  const addCustomTag = useCallback((tag: string): boolean => {
+    const cleaned = cleanTagName(tag)
+    if (!cleaned) return false
+    const existingSet = new Set<string>(customTagsRef.current)
+    for (const d of diaryRef.current) {
+      if (d.syncStatus !== 'deleted') d.tags.forEach((t) => existingSet.add(t))
+    }
+    for (const t of todosRef.current) {
+      if (t.syncStatus !== 'deleted') t.tags.forEach((itemTag) => existingSet.add(itemTag))
+    }
+    if (existingSet.has(cleaned)) return false
+    tagsDirtyRef.current = true
+    setCustomTags((prev) => (prev.includes(cleaned) ? prev : [...prev, cleaned]))
+    return true
   }, [])
 
   const applyServerPayload = useCallback(
@@ -378,6 +412,8 @@ export function useSheetLog() {
         setUser(me.user)
         userRef.current = me.user
         saveWasConnected(true)
+        saveGuestMode(false)
+        setGuestMode(false)
         setAuthChecked(true)
         // Automatically uploads (merges) any pending local trial records and pulls latest
         await syncWithServer({ year: currentYearRef.current })
@@ -676,8 +712,143 @@ export function useSheetLog() {
     [addDiaryEntry, deleteTodoItem],
   )
 
+  const reorderTags = useCallback((nextOrder: string[]) => {
+    const cleaned = Array.from(new Set(nextOrder.map(cleanTagName).filter(Boolean)))
+    tagsDirtyRef.current = true
+    setCustomTags(cleaned)
+  }, [])
+
+  const renameTag = useCallback(
+    (oldTag: string, nextRaw: string): boolean => {
+      const newTag = cleanTagName(nextRaw)
+      if (!newTag || newTag === oldTag) return false
+
+      tagsDirtyRef.current = true
+      setCustomTags((prev) => {
+        const base = Array.from(
+          new Set([
+            ...prev,
+            ...diaryRef.current
+              .filter((d) => d.syncStatus !== 'deleted')
+              .flatMap((d) => d.tags),
+            ...todosRef.current
+              .filter((t) => t.syncStatus !== 'deleted')
+              .flatMap((t) => t.tags),
+          ]),
+        )
+        return replaceTagInList(base, oldTag, newTag)
+      })
+
+      const nowIso = new Date().toISOString()
+      let touched = false
+
+      if (diaryRef.current.some((d) => d.syncStatus !== 'deleted' && d.tags.includes(oldTag))) {
+        touched = true
+        setDiary((prev) =>
+          prev.map((d) =>
+            d.syncStatus !== 'deleted' && d.tags.includes(oldTag)
+              ? {
+                  ...d,
+                  tags: replaceTagInList(d.tags, oldTag, newTag),
+                  updatedAt: nowIso,
+                  syncStatus: 'pending',
+                }
+              : d,
+          ),
+        )
+      }
+
+      if (todosRef.current.some((t) => t.syncStatus !== 'deleted' && t.tags.includes(oldTag))) {
+        touched = true
+        setTodos((prev) =>
+          prev.map((t) =>
+            t.syncStatus !== 'deleted' && t.tags.includes(oldTag)
+              ? {
+                  ...t,
+                  tags: replaceTagInList(t.tags, oldTag, newTag),
+                  updatedAt: nowIso,
+                  syncStatus: 'pending',
+                }
+              : t,
+          ),
+        )
+      }
+
+      if (touched) {
+        scheduleDebouncedPush()
+      }
+      return true
+    },
+    [scheduleDebouncedPush],
+  )
+
+  const deleteTag = useCallback(
+    (targetTag: string) => {
+      tagsDirtyRef.current = true
+      setCustomTags((prev) => {
+        const base = Array.from(
+          new Set([
+            ...prev,
+            ...diaryRef.current
+              .filter((d) => d.syncStatus !== 'deleted')
+              .flatMap((d) => d.tags),
+            ...todosRef.current
+              .filter((t) => t.syncStatus !== 'deleted')
+              .flatMap((t) => t.tags),
+          ]),
+        )
+        return base.filter((t) => t !== targetTag)
+      })
+
+      const nowIso = new Date().toISOString()
+      let touched = false
+
+      if (diaryRef.current.some((d) => d.syncStatus !== 'deleted' && d.tags.includes(targetTag))) {
+        touched = true
+        setDiary((prev) =>
+          prev.map((d) =>
+            d.syncStatus !== 'deleted' && d.tags.includes(targetTag)
+              ? {
+                  ...d,
+                  tags: d.tags.filter((t) => t !== targetTag),
+                  updatedAt: nowIso,
+                  syncStatus: 'pending',
+                }
+              : d,
+          ),
+        )
+      }
+
+      if (todosRef.current.some((t) => t.syncStatus !== 'deleted' && t.tags.includes(targetTag))) {
+        touched = true
+        setTodos((prev) =>
+          prev.map((t) =>
+            t.syncStatus !== 'deleted' && t.tags.includes(targetTag)
+              ? {
+                  ...t,
+                  tags: t.tags.filter((tag) => tag !== targetTag),
+                  updatedAt: nowIso,
+                  syncStatus: 'pending',
+                }
+              : t,
+          ),
+        )
+      }
+
+      if (touched) {
+        scheduleDebouncedPush()
+      }
+    },
+    [scheduleDebouncedPush],
+  )
+
   const connectGoogle = useCallback(() => {
     startGoogleLogin()
+  }, [])
+
+  const enterGuestMode = useCallback(() => {
+    saveGuestMode(true)
+    setGuestMode(true)
   }, [])
 
   /**
@@ -693,10 +864,13 @@ export function useSheetLog() {
     clearAllLocalData()
     setUser(null)
     userRef.current = null
+    setGuestMode(false)
     setDiary([])
     diaryRef.current = []
     setTodos([])
     todosRef.current = []
+    tagsDirtyRef.current = false
+    customTagsRef.current = DEFAULT_TAGS
     setCustomTags(DEFAULT_TAGS)
     setSpreadsheetUrl(null)
     spreadsheetUrlRef.current = null
@@ -737,9 +911,16 @@ export function useSheetLog() {
     diary: visibleDiary,
     todos: visibleTodos,
     allTags,
+    topTags,
+    tagUsageCounts,
     addCustomTag,
+    renameTag,
+    reorderTags,
+    deleteTag,
     user,
     authChecked,
+    guestMode,
+    enterGuestMode,
     spreadsheetUrl,
     folderUrl,
     lastSyncedAt,

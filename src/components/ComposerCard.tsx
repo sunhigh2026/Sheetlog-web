@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
 import {
   MOOD_LIST,
@@ -7,16 +7,19 @@ import {
   type TodoPriority,
 } from '../types/sheetlog'
 import { formatSlashDate, getNowDateTime } from '../utils/date'
+import { cleanTagName } from '../utils/tags'
 import { DateTimePopover } from './DateTimePopover'
 import { MoodIcon } from './MoodIcons'
 import { DueDateChip, PriorityChip } from './TodoMetaChips'
 
 interface ComposerCardProps {
+  today: string
   availableTags: string[]
+  topTags: string[]
   initialDate?: string
   initialMode?: ComposeMode
   onResetDate?: () => void
-  onAddCustomTag: (tag: string) => void
+  onAddCustomTag: (tag: string) => void | boolean
   onSubmitDiary: (data: {
     date: string
     time: string
@@ -34,7 +37,9 @@ interface ComposerCardProps {
 }
 
 export function ComposerCard({
+  today,
   availableTags,
+  topTags,
   initialDate,
   initialMode = 'diary',
   onResetDate,
@@ -42,6 +47,7 @@ export function ComposerCard({
   onSubmitDiary,
   onSubmitTodo,
 }: ComposerCardProps) {
+  const tagListboxId = useId()
   const [mode, setMode] = useState<ComposeMode>(initialMode)
   const [date, setDate] = useState<string>(() => initialDate || getNowDateTime().date)
   const [time, setTime] = useState<string>(() => getNowDateTime().time)
@@ -51,10 +57,11 @@ export function ComposerCard({
   const [body, setBody] = useState('')
   const [mood, setMood] = useState<MoodLevel>(3)
   const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [tagMenuOpen, setTagMenuOpen] = useState(false)
-  const [newTagInput, setNewTagInput] = useState('')
+  const [tagInput, setTagInput] = useState('')
+  const [tagSuggestOpen, setTagSuggestOpen] = useState(false)
+  const [activeSuggestIdx, setActiveSuggestIdx] = useState(0)
 
-  // ToDo lightweight optional fields (hidden in diary mode)
+  // ToDo 1-tap optional fields (hidden in diary mode)
   const [priority, setPriority] = useState<TodoPriority | null>(null)
   const [dueDate, setDueDate] = useState<string | null>(null)
 
@@ -63,9 +70,8 @@ export function ComposerCard({
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const dateTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const tagTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const tagMenuRef = useRef<HTMLDivElement | null>(null)
-  const newTagInputRef = useRef<HTMLInputElement | null>(null)
+  const tagBoxRef = useRef<HTMLDivElement | null>(null)
+  const tagInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     if (isManualTime) return
@@ -91,23 +97,17 @@ export function ComposerCard({
   }, [initialDate])
 
   useEffect(() => {
-    if (!tagMenuOpen) return
+    if (!tagSuggestOpen) return
     const handleMouseDown = (e: MouseEvent) => {
       const target = e.target as Node
-      if (tagMenuRef.current?.contains(target)) return
-      if (tagTriggerRef.current?.contains(target)) return
-      setTagMenuOpen(false)
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTagMenuOpen(false)
+      if (tagBoxRef.current?.contains(target)) return
+      setTagSuggestOpen(false)
     }
     document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [tagMenuOpen])
+  }, [tagSuggestOpen])
 
   const handleVoiceTranscript = useCallback((transcript: string) => {
     setBody((prev) => {
@@ -134,13 +134,95 @@ export function ComposerCard({
     )
   }
 
-  const handleAddTagSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const cleaned = newTagInput.trim().replace(/,/g, '')
+  const selectOrCreateTag = (raw: string) => {
+    const cleaned = cleanTagName(raw)
     if (!cleaned) return
-    onAddCustomTag(cleaned)
+    if (!availableTags.includes(cleaned)) {
+      onAddCustomTag(cleaned)
+    }
     setSelectedTags((prev) => (prev.includes(cleaned) ? prev : [...prev, cleaned]))
-    setNewTagInput('')
+    setTagInput('')
+    setActiveSuggestIdx(0)
+  }
+
+  const handlePickSuggestion = (tag: string) => {
+    if (selectedTags.includes(tag)) {
+      toggleTag(tag)
+      setTagInput('')
+      setActiveSuggestIdx(0)
+    } else {
+      selectOrCreateTag(tag)
+    }
+  }
+
+  // Tags outside the top 5 that are currently selected
+  const extraSelectedTags = useMemo(
+    () => selectedTags.filter((tag) => !topTags.includes(tag)),
+    [selectedTags, topTags],
+  )
+
+  const cleanedQuery = cleanTagName(tagInput)
+
+  const tagSuggestions = useMemo(() => {
+    const q = cleanedQuery.toLowerCase()
+    if (!q) {
+      // When focused with empty query, suggest all tags beyond the top 5 buttons
+      return availableTags.filter((t) => !topTags.includes(t) && !selectedTags.includes(t))
+    }
+    const prefixMatches: string[] = []
+    const substringMatches: string[] = []
+    for (const tag of availableTags) {
+      const lower = tag.toLowerCase()
+      if (lower.startsWith(q)) {
+        prefixMatches.push(tag)
+      } else if (lower.includes(q)) {
+        substringMatches.push(tag)
+      }
+    }
+    return [...prefixMatches, ...substringMatches]
+  }, [availableTags, topTags, selectedTags, cleanedQuery])
+
+  const canCreateNewTag = Boolean(
+    cleanedQuery &&
+      !availableTags.some((t) => t.toLowerCase() === cleanedQuery.toLowerCase()),
+  )
+
+  const showSuggestDropdown = tagSuggestOpen && (tagSuggestions.length > 0 || canCreateNewTag)
+  const totalSuggestOptions = tagSuggestions.length + (canCreateNewTag ? 1 : 0)
+  const safeSuggestIdx = totalSuggestOptions > 0 ? Math.min(activeSuggestIdx, totalSuggestOptions - 1) : 0
+  const activeOptionId =
+    showSuggestDropdown && totalSuggestOptions > 0
+      ? `${tagListboxId}-opt-${safeSuggestIdx}`
+      : undefined
+
+  const handleTagInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+
+    if (e.key === 'Escape') {
+      setTagSuggestOpen(false)
+      tagInputRef.current?.blur()
+      return
+    }
+    if (e.key === 'ArrowDown' && showSuggestDropdown && totalSuggestOptions > 0) {
+      e.preventDefault()
+      setActiveSuggestIdx((i) => (i + 1) % totalSuggestOptions)
+      return
+    }
+    if (e.key === 'ArrowUp' && showSuggestDropdown && totalSuggestOptions > 0) {
+      e.preventDefault()
+      setActiveSuggestIdx((i) => (i - 1 + totalSuggestOptions) % totalSuggestOptions)
+      return
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (showSuggestDropdown && safeSuggestIdx < tagSuggestions.length) {
+        handlePickSuggestion(tagSuggestions[safeSuggestIdx])
+        return
+      }
+      if (cleanedQuery) {
+        selectOrCreateTag(cleanedQuery)
+      }
+    }
   }
 
   const handleSubmit = async () => {
@@ -176,7 +258,8 @@ export function ComposerCard({
 
       setBody('')
       setSelectedTags([])
-      setTagMenuOpen(false)
+      setTagInput('')
+      setTagSuggestOpen(false)
       if (mode === 'todo') {
         setPriority(null)
         setDueDate(null)
@@ -214,7 +297,7 @@ export function ComposerCard({
 
   return (
     <section aria-label="記録入力" className="paper-card px-5 pt-4 pb-5">
-      {/* Top Row: Calendar + YYYY/MM/DD HH:mm ∨ (unified popover) + pill '今' button */}
+      {/* Top Row: Calendar + YYYY/MM/DD HH:mm ∨ (single-screen dial popover) + pill '今' button */}
       <div className="flex items-center justify-between gap-2 border-b border-[#F0EEE7] pb-3">
         <div className="relative">
           <button
@@ -264,6 +347,7 @@ export function ComposerCard({
             open={datePopoverOpen}
             date={date}
             time={time}
+            today={today}
             triggerRef={dateTriggerRef}
             onChangeDate={(nextDate) => {
               setDate(nextDate)
@@ -344,7 +428,7 @@ export function ComposerCard({
         )}
       </div>
 
-      {/* Mode switch & tag row (+ optional lightweight ToDo chips) */}
+      {/* Mode switch & smart tag row */}
       <div className="mt-2 border-t border-[#F0EEE7] pt-3.5">
         <div
           role="tablist"
@@ -382,16 +466,35 @@ export function ComposerCard({
           </button>
         </div>
 
-        {/* Tags row: in ToDo mode, lightweight 期限 & 優先度 pill chips sit subtly beside + タグを追加 */}
-        <div className="relative mt-3">
+        {/* Tags: Top 5 most-used direct buttons + extra selected pills + inline type-to-suggest input */}
+        <div ref={tagBoxRef} className="relative mt-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {selectedTags.map((tag) => (
+            {topTags.map((tag) => {
+              const active = selectedTags.includes(tag)
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleTag(tag)}
+                  className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 ${
+                    active
+                      ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
+                      : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1] hover:text-[#232220]'
+                  }`}
+                >
+                  #{tag}
+                </button>
+              )
+            })}
+
+            {extraSelectedTags.map((tag) => (
               <button
                 key={tag}
                 type="button"
                 onClick={() => toggleTag(tag)}
                 title={`#${tag} を外す`}
-                className="inline-flex h-7 items-center gap-1 rounded-full bg-[#EEF3F1] px-2.5 text-[12px] font-medium leading-none text-[#3F5C51] transition-colors hover:bg-[#E1ECE8] focus:outline-none"
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-[#5B7B6F]/60 bg-[#EEF3F1] px-2.5 text-[12px] font-medium leading-none text-[#3F5C51] transition-colors hover:bg-[#E1ECE8] focus:outline-none"
               >
                 <span>#{tag}</span>
                 <span className="text-[11px] text-[#6F8E82]" aria-hidden="true">
@@ -400,76 +503,103 @@ export function ComposerCard({
               </button>
             ))}
 
-            <button
-              ref={tagTriggerRef}
-              type="button"
-              onClick={() => setTagMenuOpen((v) => !v)}
-              aria-expanded={tagMenuOpen}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-3 text-[12px] leading-none text-[#78756E] transition-colors hover:border-[#CFCBC1] hover:text-[#232220] focus:outline-none"
-            >
-              <span>+ タグを追加</span>
-            </button>
-
-            {mode === 'todo' && (
-              <>
-                <DueDateChip value={dueDate} onChange={setDueDate} />
-                <PriorityChip value={priority} onChange={setPriority} />
-              </>
-            )}
+            <div className="relative inline-flex items-center">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 text-[11.5px] text-[#B0ADA5]"
+              >
+                #
+              </span>
+              <input
+                ref={tagInputRef}
+                type="text"
+                role="combobox"
+                value={tagInput}
+                onFocus={() => {
+                  setTagSuggestOpen(true)
+                  setActiveSuggestIdx(0)
+                }}
+                onChange={(e) => {
+                  setTagInput(e.target.value)
+                  setTagSuggestOpen(true)
+                  setActiveSuggestIdx(0)
+                }}
+                onKeyDown={handleTagInputKeyDown}
+                placeholder="タグを入力…"
+                maxLength={20}
+                aria-label="タグを入力または検索"
+                aria-expanded={showSuggestDropdown}
+                aria-controls={tagListboxId}
+                aria-activedescendant={activeOptionId}
+                aria-autocomplete="list"
+                className="h-7 w-[112px] rounded-full border border-[#E6E3DA] bg-[#FAF9F5] pr-2.5 pl-5 text-[12px] text-[#232220] placeholder:text-[#B0ADA5] transition-[width,border-color,background-color] duration-150 focus:w-[144px] focus:border-[#5B7B6F]/60 focus:bg-white focus:outline-none"
+              />
+            </div>
           </div>
 
-          {tagMenuOpen && (
+          {showSuggestDropdown && (
             <div
-              ref={tagMenuRef}
-              className="popover-enter absolute left-0 top-full z-40 mt-2 w-[272px] max-w-full rounded-[14px] border border-[#E6E3DA] bg-[#FFFFFF] p-3 shadow-[0_10px_28px_rgba(35,34,32,0.09)]"
+              id={tagListboxId}
+              role="listbox"
+              aria-label="タグ候補"
+              className="popover-enter absolute left-0 top-full z-40 mt-1.5 max-h-52 w-[240px] max-w-full overflow-y-auto rounded-[12px] border border-[#E6E3DA] bg-white py-1 shadow-[0_10px_28px_rgba(35,34,32,0.1)]"
             >
-              {availableTags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pb-2.5">
-                  {availableTags.map((tag) => {
-                    const active = selectedTags.includes(tag)
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => toggleTag(tag)}
-                        className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none ${
-                          active
-                            ? 'border-[#5B7B6F]/60 bg-[#EEF3F1] font-medium text-[#3F5C51]'
-                            : 'border-[#E6E3DA] bg-[#FAF9F5] text-[#78756E] hover:border-[#CFCBC1] hover:text-[#232220]'
-                        }`}
-                      >
-                        #{tag}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
+              {tagSuggestions.map((tag, idx) => {
+                const alreadySelected = selectedTags.includes(tag)
+                const highlighted = idx === safeSuggestIdx
+                return (
+                  <button
+                    key={tag}
+                    id={`${tagListboxId}-opt-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={highlighted}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handlePickSuggestion(tag)}
+                    className={`flex w-full items-center justify-between px-3 py-1.5 text-left text-[12.5px] transition-colors ${
+                      highlighted
+                        ? 'bg-[#F4F2EC] text-[#232220]'
+                        : 'text-[#5B5852] hover:bg-[#FAF9F5]'
+                    }`}
+                  >
+                    <span>#{tag}</span>
+                    {alreadySelected && (
+                      <span className="text-[11px] text-[#5B7B6F]">選択中</span>
+                    )}
+                  </button>
+                )
+              })}
 
-              <form
-                onSubmit={handleAddTagSubmit}
-                className="flex items-center gap-1.5 border-t border-[#F0EEE7] pt-2.5"
-              >
-                <input
-                  ref={newTagInputRef}
-                  type="text"
-                  value={newTagInput}
-                  onChange={(e) => setNewTagInput(e.target.value)}
-                  placeholder="新しいタグ…"
-                  maxLength={20}
-                  aria-label="新しいタグ名"
-                  className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#E6E3DA] bg-[#FAF9F5] px-2.5 text-[12px] text-[#232220] placeholder:text-[#B0ADA5] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
-                />
+              {canCreateNewTag && (
                 <button
-                  type="submit"
-                  disabled={!newTagInput.trim()}
-                  className="h-8 shrink-0 rounded-[8px] bg-[#232220] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#353431] disabled:bg-[#E9E7E0] disabled:text-[#ABA8A0]"
+                  id={`${tagListboxId}-opt-${tagSuggestions.length}`}
+                  type="button"
+                  role="option"
+                  aria-selected={safeSuggestIdx === tagSuggestions.length}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => selectOrCreateTag(cleanedQuery)}
+                  className={`flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[12.5px] font-medium text-[#5B7B6F] transition-colors ${
+                    tagSuggestions.length > 0 ? 'border-t border-[#F0EEE7]' : ''
+                  } ${
+                    safeSuggestIdx === tagSuggestions.length
+                      ? 'bg-[#EEF3F1]'
+                      : 'hover:bg-[#FAF9F5]'
+                  }`}
                 >
-                  追加
+                  <span>+ 「#{cleanedQuery}」を追加</span>
                 </button>
-              </form>
+              )}
             </div>
           )}
         </div>
+
+        {/* ToDo mode: instant 1-tap Due Date & Priority rows */}
+        {mode === 'todo' && (
+          <div className="mt-3 space-y-2 border-t border-[#F0EEE7] pt-3">
+            <DueDateChip value={dueDate} onChange={setDueDate} today={today} />
+            <PriorityChip value={priority} onChange={setPriority} />
+          </div>
+        )}
       </div>
 
       {/* Mood selector (Diary mode only) */}

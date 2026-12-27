@@ -13,6 +13,7 @@ import { DueDateChip, PriorityChip } from './TodoMetaChips'
 
 interface EditDiaryModalProps {
   entry: DiaryEntry
+  today: string
   availableTags: string[]
   onSave: (patch: {
     date: string
@@ -28,6 +29,7 @@ interface EditDiaryModalProps {
 
 export function EditDiaryModal({
   entry,
+  today,
   availableTags,
   onSave,
   onDelete,
@@ -138,6 +140,7 @@ export function EditDiaryModal({
             open={datePopoverOpen}
             date={date}
             time={time}
+            today={today}
             triggerRef={dateTriggerRef}
             onChangeDate={setDate}
             onChangeTime={setTime}
@@ -265,6 +268,7 @@ export function EditDiaryModal({
 
 interface EditTodoModalProps {
   item: TodoItem
+  today: string
   availableTags: string[]
   onSave: (patch: {
     content: string
@@ -279,6 +283,7 @@ interface EditTodoModalProps {
 
 export function EditTodoModal({
   item,
+  today,
   availableTags,
   onSave,
   onDelete,
@@ -373,8 +378,8 @@ export function EditTodoModal({
           className="mt-3 w-full resize-none rounded-xl border border-[#E6E3DA] bg-[#FAF9F5] p-3 text-[14.5px] leading-[1.6] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
         />
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <DueDateChip value={dueDate} onChange={setDueDate} />
+        <div className="mt-3 space-y-2">
+          <DueDateChip value={dueDate} onChange={setDueDate} today={today} popoverDirection="up" />
           <PriorityChip value={priority} onChange={setPriority} />
         </div>
 

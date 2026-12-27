@@ -19,6 +19,7 @@ const KEYS = {
   lastSyncedAt: 'sheetlog_last_synced_v1',
   wasConnected: 'sheetlog_was_connected_v1',
   firstRecordTipDismissed: 'sheetlog_first_record_tip_dismissed_v1',
+  guestMode: 'sheetlog_guest_mode',
 } as const
 
 function safeReadJson<T>(key: string, fallback: T): T {
@@ -130,12 +131,27 @@ export function saveCachedTodos(todos: TodoItem[]): void {
 }
 
 export function loadSavedTags(): string[] {
-  const tags = safeReadJson<string[]>(KEYS.tags, DEFAULT_TAGS)
-  return Array.isArray(tags) && tags.length > 0 ? tags : DEFAULT_TAGS
+  try {
+    const raw = localStorage.getItem(KEYS.tags)
+    if (raw === null) return DEFAULT_TAGS
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return DEFAULT_TAGS
+    return Array.from(
+      new Set(
+        parsed
+          .map((t) => String(t).trim().replace(/,/g, ''))
+          .filter(Boolean),
+      ),
+    )
+  } catch {
+    return DEFAULT_TAGS
+  }
 }
 
 export function saveTags(tags: string[]): void {
-  const unique = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean)))
+  const unique = Array.from(
+    new Set(tags.map((t) => t.trim().replace(/,/g, '')).filter(Boolean)),
+  )
   safeWriteJson(KEYS.tags, unique)
 }
 
@@ -226,6 +242,26 @@ export function loadFirstRecordTipDismissed(): boolean {
 export function saveFirstRecordTipDismissed(dismissed: boolean): void {
   try {
     localStorage.setItem(KEYS.firstRecordTipDismissed, dismissed ? 'true' : 'false')
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadGuestMode(): boolean {
+  try {
+    return localStorage.getItem(KEYS.guestMode) === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function saveGuestMode(enabled: boolean): void {
+  try {
+    if (enabled) {
+      localStorage.setItem(KEYS.guestMode, 'true')
+    } else {
+      localStorage.removeItem(KEYS.guestMode)
+    }
   } catch {
     // Ignore
   }

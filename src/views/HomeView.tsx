@@ -18,6 +18,7 @@ interface HomeViewProps {
   diary: DiaryEntry[]
   todos: TodoItem[]
   availableTags: string[]
+  topTags: string[]
   composerKey: number
   composerInitialDate?: string
   onResetComposerDate: () => void
@@ -51,6 +52,7 @@ export function HomeView({
   diary,
   todos,
   availableTags,
+  topTags,
   composerKey,
   composerInitialDate,
   onResetComposerDate,
@@ -80,7 +82,9 @@ export function HomeView({
       <div className="space-y-4 lg:sticky lg:top-24">
         <ComposerCard
           key={composerKey}
+          today={today}
           availableTags={availableTags}
+          topTags={topTags}
           initialDate={composerInitialDate}
           onResetDate={onResetComposerDate}
           onAddCustomTag={onAddCustomTag}

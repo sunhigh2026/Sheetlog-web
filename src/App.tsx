@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
 import { EditDiaryModal, EditTodoModal } from './components/EditModals'
 import { Header } from './components/Header'
+import { LocalModeBanner } from './components/LocalModeBanner'
 import { FirstRecordBanner } from './components/PwaInstallGuide'
 import { Toast, type ToastMessage } from './components/Toast'
+import { WelcomeScreen } from './components/WelcomeScreen'
 import { usePathname, type AppRoute } from './hooks/usePathname'
 import { usePwaInstall } from './hooks/usePwaInstall'
 import { useSheetLog } from './hooks/useSheetLog'
@@ -11,6 +13,7 @@ import { LandingPage } from './pages/LandingPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { TermsPage } from './pages/TermsPage'
 import type { DiaryEntry, TabId, TodoItem } from './types/sheetlog'
+import { cleanTagName } from './utils/tags'
 import { DiaryView } from './views/DiaryView'
 import { HomeView } from './views/HomeView'
 import { SettingsView } from './views/SettingsView'
@@ -121,6 +124,67 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     setComposerInitialDate(undefined)
   }
 
+  const handleDisconnectGoogle = useCallback(async () => {
+    await sheetLog.disconnectGoogle()
+    setActiveTab('home')
+    setEditingDiary(null)
+    setEditingTodo(null)
+  }, [sheetLog])
+
+  if (!sheetLog.authChecked) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F7F6F2] text-[#78756E]"
+      >
+        <span
+          className="grid h-10 w-10 place-items-center rounded-[11px] bg-[#0F9D58] text-white shadow-[0_6px_16px_rgba(15,157,88,0.22)]"
+          aria-hidden="true"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="3" y="4" width="18" height="16" rx="2.5" />
+            <line x1="3" y1="9.5" x2="21" y2="9.5" />
+            <line x1="9.5" y1="9.5" x2="9.5" y2="20" />
+          </svg>
+        </span>
+        <div className="flex items-center gap-2 text-[13px]">
+          <span
+            className="h-3.5 w-3.5 animate-spin rounded-full border-[1.8px] border-[#0F9D58] border-t-transparent"
+            aria-hidden="true"
+          />
+          <span>読み込み中…</span>
+        </div>
+      </div>
+    )
+  }
+
+  const hasLocalRecords = sheetLog.diary.length > 0 || sheetLog.todos.length > 0
+  const shouldShowWelcome = !sheetLog.user && !sheetLog.guestMode && !hasLocalRecords
+
+  if (shouldShowWelcome) {
+    return (
+      <WelcomeScreen
+        authNotice={sheetLog.authNotice}
+        syncError={sheetLog.syncError}
+        onClearAuthNotice={sheetLog.clearAuthNotice}
+        onClearSyncError={sheetLog.clearSyncError}
+        onConnectGoogle={sheetLog.connectGoogle}
+        onStartGuest={sheetLog.enterGuestMode}
+        onNavigate={onNavigate}
+      />
+    )
+  }
+
   return (
     <div className="min-h-dvh bg-[#F7F6F2] text-[#232220]">
       <Header
@@ -129,6 +193,10 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
         onSelectTab={selectTab}
         onSyncBadgeClick={handleSyncBadgeClick}
       />
+
+      {!sheetLog.user && (
+        <LocalModeBanner onConnectGoogle={sheetLog.connectGoogle} />
+      )}
 
       <main className="mx-auto w-full max-w-[600px] px-4 pt-2 pb-24 sm:px-5 lg:max-w-[1100px] lg:px-8 lg:pt-8 lg:pb-14">
         {sheetLog.authNotice && (
@@ -179,6 +247,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             diary={sheetLog.diary}
             todos={sheetLog.todos}
             availableTags={sheetLog.allTags}
+            topTags={sheetLog.topTags}
             composerKey={composerKey}
             composerInitialDate={composerInitialDate}
             onResetComposerDate={() => setComposerInitialDate(undefined)}
@@ -240,9 +309,31 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             syncError={sheetLog.syncError}
             diaryCount={sheetLog.diary.length}
             todoCount={sheetLog.todos.length}
+            allTags={sheetLog.allTags}
+            topTags={sheetLog.topTags}
+            tagUsageCounts={sheetLog.tagUsageCounts}
             pwa={pwa}
+            onAddTag={sheetLog.addCustomTag}
+            onRenameTag={(oldTag, newTag) => {
+              const cleaned = cleanTagName(newTag)
+              const merged = Boolean(cleaned && cleaned !== oldTag && sheetLog.allTags.includes(cleaned))
+              const ok = sheetLog.renameTag(oldTag, newTag)
+              if (ok) {
+                showToast(
+                  merged
+                    ? `#${oldTag} を #${cleaned} に統合しました`
+                    : `#${oldTag} → #${cleaned} に変更しました`,
+                )
+              }
+              return ok
+            }}
+            onReorderTags={sheetLog.reorderTags}
+            onDeleteTag={(tag) => {
+              sheetLog.deleteTag(tag)
+              showToast(`#${tag} を削除しました`)
+            }}
             onConnectGoogle={sheetLog.connectGoogle}
-            onDisconnectGoogle={sheetLog.disconnectGoogle}
+            onDisconnectGoogle={handleDisconnectGoogle}
             onSyncNow={sheetLog.syncNow}
             onClearError={sheetLog.clearSyncError}
             onNavigate={onNavigate}
@@ -259,6 +350,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
       {editingDiary && (
         <EditDiaryModal
           entry={editingDiary}
+          today={sheetLog.today}
           availableTags={sheetLog.allTags}
           onSave={(patch) => sheetLog.updateDiaryEntry(editingDiary.id, patch)}
           onDelete={handleDeleteDiary}
@@ -273,6 +365,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
       {editingTodo && (
         <EditTodoModal
           item={editingTodo}
+          today={sheetLog.today}
           availableTags={sheetLog.allTags}
           onSave={(patch) => sheetLog.updateTodoItem(editingTodo.id, patch)}
           onDelete={handleDeleteTodo}
