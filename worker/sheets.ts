@@ -584,6 +584,13 @@ async function ensureYearSpreadsheet(
  * Write new rows explicitly anchored at column A (`A${startRow}:${endCol}${endRow}`)
  * with `valueInputOption=RAW`. Avoids Google Sheets `values:append` auto-table detection,
  * which can shift rows 1 column right (into column B) when column A (ID) is hidden or empty.
+ *
+ * - When `reserveInsert` is true and `safeStartRow <= rowCount`, inserts blank rows via
+ *   `insertDimension` first so concurrent writes from another device shift down instead of
+ *   being silently overwritten. Uses `inheritFromBefore: safeStartRow > 2` so header row 1
+ *   formatting is never copied into data rows.
+ * - When `endRow > rowCount`, expands the sheet via `appendDimension` first to prevent
+ *   Google Sheets API `exceeds grid limits` (HTTP 400).
  */
 async function appendRowsRaw(
   accessToken: string,
@@ -591,10 +598,67 @@ async function appendRowsRaw(
   tabName: SheetTabName,
   rows: (string | number)[][],
   startRow: number,
+  sheetInfo?: SheetInfo,
+  reserveInsert = false,
 ): Promise<void> {
   if (rows.length === 0) return
   const safeStartRow = Math.max(2, startRow)
   const endRow = safeStartRow + rows.length - 1
+
+  if (sheetInfo) {
+    if (
+      reserveInsert &&
+      (sheetInfo.rowCount === undefined || safeStartRow <= sheetInfo.rowCount)
+    ) {
+      await googleFetch(
+        accessToken,
+        `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            requests: [
+              {
+                insertDimension: {
+                  range: {
+                    sheetId: sheetInfo.sheetId,
+                    dimension: 'ROWS',
+                    startIndex: safeStartRow - 1,
+                    endIndex: safeStartRow - 1 + rows.length,
+                  },
+                  inheritFromBefore: safeStartRow > 2,
+                },
+              },
+            ],
+          }),
+        },
+      )
+      if (sheetInfo.rowCount !== undefined) {
+        sheetInfo.rowCount += rows.length
+      }
+    } else if (sheetInfo.rowCount !== undefined && endRow > sheetInfo.rowCount) {
+      const extraRows = Math.max(endRow - sheetInfo.rowCount, 100)
+      await googleFetch(
+        accessToken,
+        `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            requests: [
+              {
+                appendDimension: {
+                  sheetId: sheetInfo.sheetId,
+                  dimension: 'ROWS',
+                  length: extraRows,
+                },
+              },
+            ],
+          }),
+        },
+      )
+      sheetInfo.rowCount += extraRows
+    }
+  }
+
   const targetRange = getTabRowsRange(tabName, safeStartRow, endRow)
   await googleFetch(
     accessToken,
@@ -673,7 +737,16 @@ async function ensureTodoSpreadsheet(
             )
             rowsToCopy.push(tuple)
           }
-          await appendRowsRaw(accessToken, result.spreadsheetId, TODO_SHEET_TITLE, rowsToCopy, 2)
+          const todoSheetInfo = result.sheets.find((s) => s.title === TODO_SHEET_TITLE)
+          await appendRowsRaw(
+            accessToken,
+            result.spreadsheetId,
+            TODO_SHEET_TITLE,
+            rowsToCopy,
+            2,
+            todoSheetInfo,
+            false,
+          )
         }
       }
     }
@@ -1095,7 +1168,9 @@ export async function pushBatchAndPull(
       const sortedDesc = Array.from(new Set(deleteRowNumbers)).sort((a, b) => b - a)
       deletedCount = sortedDesc.length
       const requests: Array<Record<string, unknown>> = []
+      let paddedBlankRow = false
       if (sheetInfo.rowCount !== undefined && sheetInfo.rowCount - sortedDesc.length <= 1) {
+        paddedBlankRow = true
         requests.push({
           appendDimension: {
             sheetId: sheetInfo.sheetId,
@@ -1124,11 +1199,15 @@ export async function pushBatchAndPull(
           body: JSON.stringify({ requests }),
         },
       )
+      if (sheetInfo.rowCount !== undefined) {
+        sheetInfo.rowCount = sheetInfo.rowCount + (paddedBlankRow ? 1 : 0) - sortedDesc.length
+      }
     }
 
-    // 3. Explicit A-column-anchored writes at bottom (prevents table auto-detection right-shift; always RAW)
+    // 3. Explicit A-column-anchored writes at bottom (prevents table auto-detection right-shift,
+    //    expands grid past rowCount, and reserves rows via insertDimension against concurrent writes; always RAW)
     const nextStartRow = Math.max(2, rows.length - deletedCount + 1)
-    await appendRowsRaw(accessToken, spreadsheetId, tabName, appends, nextStartRow)
+    await appendRowsRaw(accessToken, spreadsheetId, tabName, appends, nextStartRow, sheetInfo, true)
   }
 
   // Final Pull (Push-then-Pull in 1 round-trip, read-only if targetYear does not exist)

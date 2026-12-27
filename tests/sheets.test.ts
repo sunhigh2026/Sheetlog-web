@@ -671,6 +671,9 @@ describe('sheets parsing, schema guard, and manual rows', () => {
         updateCalled = true
         return jsonRes({})
       }
+      if (url.includes(':batchUpdate') && method === 'POST') {
+        return jsonRes({})
+      }
       if (url.includes('/values/') && method === 'PUT') {
         appendCalled = true
         return jsonRes({})
@@ -792,6 +795,7 @@ describe('sheets parsing, schema guard, and manual rows', () => {
 
   it('writes new rows strictly starting at column A even when existing rows have empty IDs', async () => {
     const putCalls: Array<{ url: string; body: { range?: string; values?: unknown[][] } }> = []
+    const batchBodies: Array<{ requests?: Array<Record<string, unknown>> }> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
@@ -819,6 +823,12 @@ describe('sheets parsing, schema guard, and manual rows', () => {
           ],
         })
       }
+      if (url.includes(':batchUpdate') && method === 'POST') {
+        batchBodies.push(
+          JSON.parse(bodyStr ?? '{}') as { requests?: Array<Record<string, unknown>> },
+        )
+        return jsonRes({})
+      }
       if (url.includes('/values/') && method === 'PUT') {
         putCalls.push({
           url,
@@ -843,11 +853,82 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       },
     ])
 
+    expect(batchBodies).toHaveLength(1)
+    expect(batchBodies[0].requests?.[0]).toEqual({
+      insertDimension: {
+        range: { sheetId: 1, dimension: 'ROWS', startIndex: 2, endIndex: 3 },
+        inheritFromBefore: true,
+      },
+    })
     expect(putCalls).toHaveLength(1)
     expect(putCalls[0].url).toContain('valueInputOption=RAW')
     expect(putCalls[0].url).toContain(encodeURIComponent('!A3:E3'))
     expect(putCalls[0].body.values).toEqual([
       ['d-new-after-manual', '2026-12-27 12:00', '新しい本文', '日常', 4],
     ])
+  })
+
+  it('expands sheet rowCount via appendDimension before writing past grid limit', async () => {
+    const ops: string[] = []
+    const batchBodies: Array<{ requests?: Array<Record<string, unknown>> }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const bodyStr = typeof init?.body === 'string' ? init.body : undefined
+
+      if (url.includes('/drive/v3/files') && method === 'GET') {
+        if (url.includes('application%2Fvnd.google-apps.folder')) {
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
+        }
+        return jsonRes({ files: [{ id: 'ss-2026', name: 'Logpia 2026' }] })
+      }
+      if (url.includes('fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [
+            { properties: { sheetId: 7, title: DIARY_SHEET_TITLE, gridProperties: { rowCount: 2 } } },
+          ],
+        })
+      }
+      if (url.includes('/values/') && method === 'GET') {
+        return jsonRes({
+          values: [
+            [...DIARY_HEADERS],
+            ['existing-1', '2026-12-26 09:00', '既存行', '', '3'],
+          ],
+        })
+      }
+      if (url.includes(':batchUpdate') && method === 'POST') {
+        ops.push('batchUpdate')
+        batchBodies.push(
+          JSON.parse(bodyStr ?? '{}') as { requests?: Array<Record<string, unknown>> },
+        )
+        return jsonRes({})
+      }
+      if (url.includes('/values/') && method === 'PUT') {
+        ops.push(`PUT:${url.includes(encodeURIComponent('!A3:E3')) ? 'A3:E3' : 'other'}`)
+        return jsonRes({})
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    })
+
+    await pushBatchAndPull('tok', 2026, [
+      {
+        id: 'd-over-limit',
+        type: 'diary',
+        date: '2026-12-27',
+        time: '12:00',
+        body: '上限超えテスト',
+        tags: [],
+        mood: 4,
+        updatedAt: SYNCED_AT,
+        syncStatus: 'pending',
+      },
+    ])
+
+    expect(ops).toEqual(['batchUpdate', 'PUT:A3:E3'])
+    expect(batchBodies[0].requests?.[0]).toEqual({
+      appendDimension: { sheetId: 7, dimension: 'ROWS', length: 100 },
+    })
   })
 })

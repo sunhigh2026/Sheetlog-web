@@ -1,26 +1,13 @@
-const FALLBACK_ISSUES_URL = 'https://github.com/sunhigh2026/Sheetlog-web/issues'
+const DEFAULT_CONTACT_EMAIL = 'sunhigh2026@gmail.com'
 
 export function LegalContactLink() {
-  const email = import.meta.env.VITE_CONTACT_EMAIL
-  if (email) {
-    return (
-      <a
-        href={`mailto:${email}`}
-        className="text-[#5B7B6F] underline underline-offset-2"
-      >
-        {email}
-      </a>
-    )
-  }
-
+  const email = import.meta.env.VITE_CONTACT_EMAIL || DEFAULT_CONTACT_EMAIL
   return (
     <a
-      href={FALLBACK_ISSUES_URL}
-      target="_blank"
-      rel="noopener noreferrer"
+      href={`mailto:${email}`}
       className="text-[#5B7B6F] underline underline-offset-2"
     >
-      Logpia Web お問い合わせ窓口（GitHub Issues）
+      {email}
     </a>
   )
 }
