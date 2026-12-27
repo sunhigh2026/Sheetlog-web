@@ -16,6 +16,69 @@ export const SHEET_PROTECTION_DESCRIPTION =
   'Logpia同期用シートです。列の削除や並び替えはせず、集計は別タブで行ってください。'
 
 /**
+ * Single source of truth for column positions derived directly from DIARY_HEADERS / TODO_HEADERS.
+ * Never hardcode numeric column indices elsewhere in the codebase.
+ */
+export const DIARY_COL = {
+  ID: DIARY_HEADERS.indexOf('ID'),
+  DATETIME: DIARY_HEADERS.indexOf('日時'),
+  BODY: DIARY_HEADERS.indexOf('本文'),
+  TAGS: DIARY_HEADERS.indexOf('タグ'),
+  MOOD: DIARY_HEADERS.indexOf('気分'),
+} as const
+
+export const TODO_COL = {
+  ID: TODO_HEADERS.indexOf('ID'),
+  CREATED_AT: TODO_HEADERS.indexOf('作成日時'),
+  BODY: TODO_HEADERS.indexOf('本文'),
+  TAGS: TODO_HEADERS.indexOf('タグ'),
+  STATUS: TODO_HEADERS.indexOf('状態'),
+  DUE_DATE: TODO_HEADERS.indexOf('期限'),
+  PRIORITY: TODO_HEADERS.indexOf('優先度'),
+} as const
+
+export function getExpectedHeaders(tabName: SheetTabName): readonly string[] {
+  return tabName === DIARY_SHEET_TITLE ? DIARY_HEADERS : TODO_HEADERS
+}
+
+export function getTabEndColumnLetter(tabName: SheetTabName): string {
+  const colCount = getExpectedHeaders(tabName).length
+  return String.fromCharCode('A'.charCodeAt(0) + colCount - 1)
+}
+
+/**
+ * Build a map from trimmed header column name -> 0-based column index.
+ * Falls back to expected header positions when headerRow is empty.
+ */
+export function buildHeaderIndex(
+  headerRow: unknown[],
+  expected: readonly string[],
+): Map<string, number> {
+  const map = new Map<string, number>()
+  if (headerRow.length === 0 || isRowEmpty(headerRow)) {
+    expected.forEach((name, idx) => map.set(name, idx))
+    return map
+  }
+  headerRow.forEach((cell, idx) => {
+    const name = String(cell ?? '').trim()
+    if (name && !map.has(name)) {
+      map.set(name, idx)
+    }
+  })
+  return map
+}
+
+export function getCellByHeader(
+  row: unknown[],
+  headerIndex: Map<string, number>,
+  headerName: string,
+  fallbackIndex: number,
+): unknown {
+  const idx = headerIndex.get(headerName)
+  return row[idx !== undefined ? idx : fallbackIndex]
+}
+
+/**
  * Unified record exchanged with Cloudflare Workers `/api/sync/*`.
  * - `日記` tab (A-E): ID / 日時 / 本文 / タグ / 気分
  * - `ToDo` tab (A-G): ID / 作成日時 / 本文 / タグ / 状態 / 期限 / 優先度
@@ -361,5 +424,123 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
     updatedAt: r.updatedAt,
     syncStatus: r.syncStatus,
     ...meta,
+  }
+}
+
+/**
+ * Serialize a SyncRecord into a Sheets row array aligned with DIARY_HEADERS / TODO_HEADERS
+ * using DIARY_COL / TODO_COL so column order is strictly defined in one place.
+ */
+export function recordToRow(record: SyncRecord): (string | number)[] {
+  const dateTime = record.dateUnknown
+    ? ''
+    : record.time
+      ? `${record.date} ${record.time}`
+      : record.date
+
+  if (record.type === 'todo') {
+    const row = new Array<string | number>(TODO_HEADERS.length).fill('')
+    row[TODO_COL.ID] = record.id
+    row[TODO_COL.CREATED_AT] = dateTime
+    row[TODO_COL.BODY] = record.body
+    row[TODO_COL.TAGS] = record.tags.join(',')
+    row[TODO_COL.STATUS] = record.status === '完了' ? '完了' : '未完了'
+    row[TODO_COL.DUE_DATE] = record.dueDate ? record.dueDate : ''
+    row[TODO_COL.PRIORITY] = priorityToJa(record.priority)
+    return row
+  }
+
+  const row = new Array<string | number>(DIARY_HEADERS.length).fill('')
+  row[DIARY_COL.ID] = record.id
+  row[DIARY_COL.DATETIME] = dateTime
+  row[DIARY_COL.BODY] = record.body
+  row[DIARY_COL.TAGS] = record.tags.join(',')
+  row[DIARY_COL.MOOD] = record.mood !== null && record.mood !== undefined ? Number(record.mood) : ''
+  return row
+}
+
+/**
+ * Parse a single 日記 sheet row into a SyncRecord using header-name lookup.
+ */
+export function diaryFromRow(
+  row: unknown[],
+  headerIndex: Map<string, number>,
+  year: number,
+  rowNum: number,
+  syncedAt: string,
+): SyncRecord {
+  const rawId = String(getCellByHeader(row, headerIndex, 'ID', DIARY_COL.ID) ?? '').trim()
+  const missingSheetId = !rawId
+  const parsedDt = parseOptionalDateTime(
+    getCellByHeader(row, headerIndex, '日時', DIARY_COL.DATETIME),
+  )
+  const body = String(getCellByHeader(row, headerIndex, '本文', DIARY_COL.BODY) ?? '')
+  const tags = parseTags(getCellByHeader(row, headerIndex, 'タグ', DIARY_COL.TAGS))
+  const mood = parseOptionalMood(getCellByHeader(row, headerIndex, '気分', DIARY_COL.MOOD))
+
+  return {
+    id: rawId || `row_${year}_diary_${rowNum}`,
+    type: 'diary',
+    date: parsedDt.date,
+    time: parsedDt.time,
+    ...(parsedDt.dateUnknown ? { dateUnknown: true } : {}),
+    body,
+    tags,
+    mood,
+    dueDate: null,
+    priority: null,
+    updatedAt: syncedAt,
+    syncStatus: 'synced',
+    sheetYear: year,
+    sheetTab: DIARY_SHEET_TITLE,
+    sheetRowNumber: rowNum,
+    ...(missingSheetId ? { missingSheetId: true, originalBody: body } : {}),
+  }
+}
+
+/**
+ * Parse a single ToDo sheet row into a SyncRecord using header-name lookup.
+ */
+export function todoFromRow(
+  row: unknown[],
+  headerIndex: Map<string, number>,
+  year: number,
+  rowNum: number,
+  syncedAt: string,
+): SyncRecord {
+  const rawId = String(getCellByHeader(row, headerIndex, 'ID', TODO_COL.ID) ?? '').trim()
+  const missingSheetId = !rawId
+  const parsedDt = parseOptionalDateTime(
+    getCellByHeader(row, headerIndex, '作成日時', TODO_COL.CREATED_AT),
+  )
+  const body = String(getCellByHeader(row, headerIndex, '本文', TODO_COL.BODY) ?? '')
+  const tags = parseTags(getCellByHeader(row, headerIndex, 'タグ', TODO_COL.TAGS))
+  const rawStatus = String(
+    getCellByHeader(row, headerIndex, '状態', TODO_COL.STATUS) ?? '',
+  ).trim()
+  const status: TodoStatus =
+    rawStatus === '完了' || rawStatus.toLowerCase() === 'done' ? '完了' : '未完了'
+  const dueDate = normalizeDueDate(getCellByHeader(row, headerIndex, '期限', TODO_COL.DUE_DATE))
+  const priority = normalizePriority(
+    getCellByHeader(row, headerIndex, '優先度', TODO_COL.PRIORITY),
+  )
+
+  return {
+    id: rawId || `row_${year}_todo_${rowNum}`,
+    type: 'todo',
+    date: parsedDt.date,
+    time: parsedDt.time,
+    ...(parsedDt.dateUnknown ? { dateUnknown: true } : {}),
+    body,
+    tags,
+    status,
+    dueDate,
+    priority,
+    updatedAt: syncedAt,
+    syncStatus: 'synced',
+    sheetYear: year,
+    sheetTab: TODO_SHEET_TITLE,
+    sheetRowNumber: rowNum,
+    ...(missingSheetId ? { missingSheetId: true, originalBody: body } : {}),
   }
 }

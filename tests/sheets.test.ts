@@ -5,9 +5,13 @@ import {
   SHEET_PROTECTION_DESCRIPTION,
   TODO_HEADERS,
   TODO_SHEET_TITLE,
+  buildHeaderIndex,
+  diaryFromRow,
   normalizeDueDate,
   parseOptionalDateTime,
   parseOptionalMood,
+  recordToRow,
+  todoFromRow,
   validateSyncRecord,
   validateTabHeader,
 } from '../shared/sync'
@@ -331,9 +335,6 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       if (url.includes('/values/') && method === 'GET') {
         return jsonRes({ values: [[...DIARY_HEADERS]] })
       }
-      if (url.includes(':append') && method === 'POST') {
-        return jsonRes({})
-      }
       throw new Error(`Unexpected fetch: ${method} ${url}`)
     })
 
@@ -365,13 +366,25 @@ describe('sheets parsing, schema guard, and manual rows', () => {
     expect(formatCall?.body).toContain('"bold":true')
     expect(formatCall?.body).not.toContain('"addSheet"')
 
-    const putHeaderCalls = calls.filter((c) => c.method === 'PUT' && c.url.includes('/values/'))
+    const putHeaderCalls = calls.filter(
+      (c) =>
+        c.method === 'PUT' &&
+        c.url.includes('/values/') &&
+        c.url.includes(encodeURIComponent('!A1:E1')),
+    )
     expect(putHeaderCalls).toHaveLength(1)
     expect(putHeaderCalls[0].url).toContain('valueInputOption=RAW')
     expect(putHeaderCalls[0].url).toContain(encodeURIComponent(`'${DIARY_SHEET_TITLE}'`))
 
-    const appendCall = calls.find((c) => c.url.includes(':append'))
-    expect(appendCall?.url).toContain('valueInputOption=RAW')
+    const putRowCall = calls.find(
+      (c) =>
+        c.method === 'PUT' &&
+        c.url.includes('/values/') &&
+        c.url.includes(encodeURIComponent('!A2:E2')),
+    )
+    expect(putRowCall?.url).toContain('valueInputOption=RAW')
+    expect(putRowCall?.body).toContain('あけましておめでとう')
+    expect(calls.some((c) => c.url.includes(':append'))).toBe(false)
   })
 
   it('creates Logpia ToDo file and migrates existing ToDo rows from Logpia YYYY deduplicating by ID', async () => {
@@ -417,6 +430,12 @@ describe('sheets parsing, schema guard, and manual rows', () => {
         return jsonRes({ replies: [] })
       }
       if (url.includes('/values/') && method === 'PUT') {
+        if (!url.includes(encodeURIComponent('!A1:G1'))) {
+          appendBodies.push({
+            url,
+            body: JSON.parse(bodyStr ?? '{}') as { values?: unknown[][] },
+          })
+        }
         return jsonRes({})
       }
       if (url.includes('/ss-2026/values/') && method === 'GET') {
@@ -434,13 +453,6 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       }
       if (url.includes('/ss-todo/values/') && method === 'GET') {
         return jsonRes({ values: [[...TODO_HEADERS]] })
-      }
-      if (url.includes(':append') && method === 'POST') {
-        appendBodies.push({
-          url,
-          body: JSON.parse(bodyStr ?? '{}') as { values?: unknown[][] },
-        })
-        return jsonRes({})
       }
       throw new Error(`Unexpected fetch: ${method} ${url}`)
     })
@@ -659,7 +671,7 @@ describe('sheets parsing, schema guard, and manual rows', () => {
         updateCalled = true
         return jsonRes({})
       }
-      if (url.includes(':append')) {
+      if (url.includes('/values/') && method === 'PUT') {
         appendCalled = true
         return jsonRes({})
       }
@@ -708,5 +720,73 @@ describe('sheets parsing, schema guard, and manual rows', () => {
     const res = await pullYear('tok', 2026)
     expect(res.hasLegacyTabs).toBe(true)
     expect(res.records).toEqual([])
+  })
+
+  it('round-trips 日記 and ToDo records through recordToRow -> fromRow without column drift', () => {
+    const diaryInput = {
+      id: 'rt-diary-1',
+      type: 'diary' as const,
+      date: '2026-12-27',
+      time: '10:30',
+      body: 'テスト本文',
+      tags: ['日常'],
+      mood: 4 as const,
+      dueDate: null,
+      priority: null,
+      updatedAt: SYNCED_AT,
+      syncStatus: 'pending' as const,
+    }
+    const diaryRow = recordToRow(diaryInput)
+    expect(diaryRow).toEqual(['rt-diary-1', '2026-12-27 10:30', 'テスト本文', '日常', 4])
+
+    const diaryHeaderIndex = buildHeaderIndex([...DIARY_HEADERS], DIARY_HEADERS)
+    const diaryParsed = diaryFromRow(diaryRow, diaryHeaderIndex, 2026, 2, SYNCED_AT)
+    expect(diaryParsed).toMatchObject({
+      id: 'rt-diary-1',
+      type: 'diary',
+      date: '2026-12-27',
+      time: '10:30',
+      body: 'テスト本文',
+      tags: ['日常'],
+      mood: 4,
+    })
+
+    const todoInput = {
+      id: 'rt-todo-1',
+      type: 'todo' as const,
+      date: '2026-12-27',
+      time: '11:00',
+      body: 'テストToDo',
+      tags: ['仕事'],
+      status: '未完了' as const,
+      dueDate: '2026-12-31',
+      priority: 'high' as const,
+      updatedAt: SYNCED_AT,
+      syncStatus: 'pending' as const,
+    }
+    const todoRow = recordToRow(todoInput)
+    expect(todoRow).toEqual([
+      'rt-todo-1',
+      '2026-12-27 11:00',
+      'テストToDo',
+      '仕事',
+      '未完了',
+      '2026-12-31',
+      '高',
+    ])
+
+    const todoHeaderIndex = buildHeaderIndex([...TODO_HEADERS], TODO_HEADERS)
+    const todoParsed = todoFromRow(todoRow, todoHeaderIndex, 2026, 2, SYNCED_AT)
+    expect(todoParsed).toMatchObject({
+      id: 'rt-todo-1',
+      type: 'todo',
+      date: '2026-12-27',
+      time: '11:00',
+      body: 'テストToDo',
+      tags: ['仕事'],
+      status: '未完了',
+      dueDate: '2026-12-31',
+      priority: 'high',
+    })
   })
 })

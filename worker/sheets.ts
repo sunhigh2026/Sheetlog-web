@@ -1,17 +1,20 @@
 import {
+  DIARY_COL,
   DIARY_HEADERS,
   DIARY_SHEET_TITLE,
   SHEET_PROTECTION_DESCRIPTION,
+  TODO_COL,
   TODO_HEADERS,
   TODO_SHEET_TITLE,
+  buildHeaderIndex,
+  diaryFromRow,
+  getCellByHeader,
+  getExpectedHeaders,
+  getTabEndColumnLetter,
   getYearFromDateString,
   isRowEmpty,
-  normalizeDueDate,
-  normalizePriority,
-  parseOptionalDateTime,
-  parseOptionalMood,
-  parseTags,
-  priorityToJa,
+  recordToRow,
+  todoFromRow,
   validateTabHeader,
   type PullYearResponse,
   type SheetTabName,
@@ -88,18 +91,19 @@ function folderViewUrl(folderId: string): string {
   return `https://drive.google.com/drive/folders/${folderId}`
 }
 
-function getExpectedHeaders(tabName: SheetTabName): readonly string[] {
-  return tabName === DIARY_SHEET_TITLE ? DIARY_HEADERS : TODO_HEADERS
-}
-
 function getTabReadRange(tabName: SheetTabName): string {
-  const endCol = tabName === DIARY_SHEET_TITLE ? 'E' : 'G'
+  const endCol = getTabEndColumnLetter(tabName)
   return `${quoteSheetTitle(tabName)}!A1:${endCol}`
 }
 
 function getTabRowRange(tabName: SheetTabName, rowNum: number): string {
-  const endCol = tabName === DIARY_SHEET_TITLE ? 'E' : 'G'
+  const endCol = getTabEndColumnLetter(tabName)
   return `${quoteSheetTitle(tabName)}!A${rowNum}:${endCol}${rowNum}`
+}
+
+function getTabRowsRange(tabName: SheetTabName, startRow: number, endRow: number): string {
+  const endCol = getTabEndColumnLetter(tabName)
+  return `${quoteSheetTitle(tabName)}!A${startRow}:${endCol}${endRow}`
 }
 
 /**
@@ -576,21 +580,29 @@ async function ensureYearSpreadsheet(
   return { spreadsheetId: result.spreadsheetId, sheets: result.sheets }
 }
 
+/**
+ * Write new rows explicitly anchored at column A (`A${startRow}:${endCol}${endRow}`)
+ * with `valueInputOption=RAW`. Avoids Google Sheets `values:append` auto-table detection,
+ * which can shift rows 1 column right (into column B) when column A (ID) is hidden or empty.
+ */
 async function appendRowsRaw(
   accessToken: string,
   spreadsheetId: string,
   tabName: SheetTabName,
   rows: (string | number)[][],
+  startRow: number,
 ): Promise<void> {
   if (rows.length === 0) return
-  const endCol = tabName === DIARY_SHEET_TITLE ? 'E' : 'G'
-  const appendRange = `${quoteSheetTitle(tabName)}!A:${endCol}`
+  const safeStartRow = Math.max(2, startRow)
+  const endRow = safeStartRow + rows.length - 1
+  const targetRange = getTabRowsRange(tabName, safeStartRow, endRow)
   await googleFetch(
     accessToken,
-    `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(appendRange)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+    `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(targetRange)}?valueInputOption=RAW`,
     {
-      method: 'POST',
+      method: 'PUT',
       body: JSON.stringify({
+        range: targetRange,
         majorDimension: 'ROWS',
         values: rows,
       }),
@@ -628,27 +640,40 @@ async function ensureTodoSpreadsheet(
           legacyRows.length > 1 &&
           validateTabHeader(legacyRows[0] ?? [], TODO_HEADERS)
         ) {
+          const headerIndex = buildHeaderIndex(legacyRows[0] ?? [], TODO_HEADERS)
           const seenIds = new Set<string>()
           const rowsToCopy: (string | number)[][] = []
           for (let i = 1; i < legacyRows.length; i += 1) {
             const row = legacyRows[i] ?? []
             if (isRowEmpty(row)) continue
-            const id = String(row[0] ?? '').trim()
+            const id = String(getCellByHeader(row, headerIndex, 'ID', TODO_COL.ID) ?? '').trim()
             if (id) {
               if (seenIds.has(id)) continue
               seenIds.add(id)
             }
-            rowsToCopy.push([
-              id,
-              String(row[1] ?? ''),
-              String(row[2] ?? ''),
-              String(row[3] ?? ''),
-              String(row[4] ?? ''),
-              String(row[5] ?? ''),
-              String(row[6] ?? ''),
-            ])
+            const tuple = new Array<string | number>(TODO_HEADERS.length).fill('')
+            tuple[TODO_COL.ID] = id
+            tuple[TODO_COL.CREATED_AT] = String(
+              getCellByHeader(row, headerIndex, '作成日時', TODO_COL.CREATED_AT) ?? '',
+            )
+            tuple[TODO_COL.BODY] = String(
+              getCellByHeader(row, headerIndex, '本文', TODO_COL.BODY) ?? '',
+            )
+            tuple[TODO_COL.TAGS] = String(
+              getCellByHeader(row, headerIndex, 'タグ', TODO_COL.TAGS) ?? '',
+            )
+            tuple[TODO_COL.STATUS] = String(
+              getCellByHeader(row, headerIndex, '状態', TODO_COL.STATUS) ?? '',
+            )
+            tuple[TODO_COL.DUE_DATE] = String(
+              getCellByHeader(row, headerIndex, '期限', TODO_COL.DUE_DATE) ?? '',
+            )
+            tuple[TODO_COL.PRIORITY] = String(
+              getCellByHeader(row, headerIndex, '優先度', TODO_COL.PRIORITY) ?? '',
+            )
+            rowsToCopy.push(tuple)
           }
-          await appendRowsRaw(accessToken, result.spreadsheetId, TODO_SHEET_TITLE, rowsToCopy)
+          await appendRowsRaw(accessToken, result.spreadsheetId, TODO_SHEET_TITLE, rowsToCopy, 2)
         }
       }
     }
@@ -692,31 +717,7 @@ function assertTabHeaderOrThrow(
 }
 
 export function recordToTabRowTuple(record: SyncRecord): (string | number)[] {
-  const dateTime = record.dateUnknown
-    ? ''
-    : record.time
-      ? `${record.date} ${record.time}`
-      : record.date
-
-  if (record.type === 'todo') {
-    return [
-      record.id,
-      dateTime,
-      record.body,
-      record.tags.join(','),
-      record.status === '完了' ? '完了' : '未完了',
-      record.dueDate ? record.dueDate : '',
-      priorityToJa(record.priority),
-    ]
-  }
-
-  return [
-    record.id,
-    dateTime,
-    record.body,
-    record.tags.join(','),
-    record.mood !== null && record.mood !== undefined ? Number(record.mood) : '',
-  ]
+  return recordToRow(record)
 }
 
 export function parseDiarySheetRows(
@@ -725,37 +726,13 @@ export function parseDiarySheetRows(
   syncedAt: string,
 ): SyncRecord[] {
   if (rows.length <= 1) return []
+  const headerIndex = buildHeaderIndex(rows[0] ?? [], DIARY_HEADERS)
   const records: SyncRecord[] = []
 
   for (let i = 1; i < rows.length; i += 1) {
     const row = rows[i] ?? []
     if (isRowEmpty(row)) continue
-    const rowNum = i + 1
-    const rawId = String(row[0] ?? '').trim()
-    const missingSheetId = !rawId
-    const parsedDt = parseOptionalDateTime(row[1])
-    const body = String(row[2] ?? '')
-    const tags = parseTags(row[3])
-    const mood = parseOptionalMood(row[4])
-
-    records.push({
-      id: rawId || `row_${year}_diary_${rowNum}`,
-      type: 'diary',
-      date: parsedDt.date,
-      time: parsedDt.time,
-      ...(parsedDt.dateUnknown ? { dateUnknown: true } : {}),
-      body,
-      tags,
-      mood,
-      dueDate: null,
-      priority: null,
-      updatedAt: syncedAt,
-      syncStatus: 'synced',
-      sheetYear: year,
-      sheetTab: DIARY_SHEET_TITLE,
-      sheetRowNumber: rowNum,
-      ...(missingSheetId ? { missingSheetId: true, originalBody: body } : {}),
-    })
+    records.push(diaryFromRow(row, headerIndex, year, i + 1, syncedAt))
   }
 
   return records
@@ -767,40 +744,13 @@ export function parseTodoSheetRows(
   syncedAt: string,
 ): SyncRecord[] {
   if (rows.length <= 1) return []
+  const headerIndex = buildHeaderIndex(rows[0] ?? [], TODO_HEADERS)
   const records: SyncRecord[] = []
 
   for (let i = 1; i < rows.length; i += 1) {
     const row = rows[i] ?? []
     if (isRowEmpty(row)) continue
-    const rowNum = i + 1
-    const rawId = String(row[0] ?? '').trim()
-    const missingSheetId = !rawId
-    const parsedDt = parseOptionalDateTime(row[1])
-    const body = String(row[2] ?? '')
-    const tags = parseTags(row[3])
-    const rawStatus = String(row[4] ?? '').trim()
-    const status = rawStatus === '完了' || rawStatus.toLowerCase() === 'done' ? '完了' : '未完了'
-    const dueDate = normalizeDueDate(row[5])
-    const priority = normalizePriority(row[6])
-
-    records.push({
-      id: rawId || `row_${year}_todo_${rowNum}`,
-      type: 'todo',
-      date: parsedDt.date,
-      time: parsedDt.time,
-      ...(parsedDt.dateUnknown ? { dateUnknown: true } : {}),
-      body,
-      tags,
-      status,
-      dueDate,
-      priority,
-      updatedAt: syncedAt,
-      syncStatus: 'synced',
-      sheetYear: year,
-      sheetTab: TODO_SHEET_TITLE,
-      sheetRowNumber: rowNum,
-      ...(missingSheetId ? { missingSheetId: true, originalBody: body } : {}),
-    })
+    records.push(todoFromRow(row, headerIndex, year, i + 1, syncedAt))
   }
 
   return records
@@ -1051,10 +1001,17 @@ export async function pushBatchAndPull(
       await writeTabHeaderRow(accessToken, spreadsheetId, tabName)
     }
 
+    const expectedHeaders = getExpectedHeaders(tabName)
+    const headerIndex = buildHeaderIndex(rows[0] ?? [], expectedHeaders)
+    const idFallbackCol = tabName === DIARY_SHEET_TITLE ? DIARY_COL.ID : TODO_COL.ID
+    const bodyFallbackCol = tabName === DIARY_SHEET_TITLE ? DIARY_COL.BODY : TODO_COL.BODY
+
     // Build ID -> 1-based row number map (row 1 is header)
     const idToRow = new Map<string, number>()
     for (let i = 1; i < rows.length; i += 1) {
-      const existingId = String(rows[i]?.[0] ?? '').trim()
+      const existingId = String(
+        getCellByHeader(rows[i] ?? [], headerIndex, 'ID', idFallbackCol) ?? '',
+      ).trim()
       if (existingId) {
         idToRow.set(existingId, i + 1)
       }
@@ -1084,10 +1041,14 @@ export async function pushBatchAndPull(
         !claimedEmptyRows.has(record.sheetRowNumber)
       ) {
         const targetRow = rows[record.sheetRowNumber - 1] ?? []
-        const cellA = String(targetRow[0] ?? '').trim()
-        const cellC = String(targetRow[2] ?? '')
+        const cellA = String(
+          getCellByHeader(targetRow, headerIndex, 'ID', idFallbackCol) ?? '',
+        ).trim()
+        const cellBody = String(
+          getCellByHeader(targetRow, headerIndex, '本文', bodyFallbackCol) ?? '',
+        )
         const bodyMatches =
-          record.originalBody === undefined || cellC === record.originalBody
+          record.originalBody === undefined || cellBody === record.originalBody
         if (!cellA && bodyMatches) {
           existingRow = record.sheetRowNumber
           claimedEmptyRows.add(record.sheetRowNumber)
@@ -1129,8 +1090,10 @@ export async function pushBatchAndPull(
     }
 
     // 2. Delete rows in descending order; append 1 blank row first if deleting would leave only frozen row 1
+    let deletedCount = 0
     if (deleteRowNumbers.length > 0) {
       const sortedDesc = Array.from(new Set(deleteRowNumbers)).sort((a, b) => b - a)
+      deletedCount = sortedDesc.length
       const requests: Array<Record<string, unknown>> = []
       if (sheetInfo.rowCount !== undefined && sheetInfo.rowCount - sortedDesc.length <= 1) {
         requests.push({
@@ -1163,8 +1126,9 @@ export async function pushBatchAndPull(
       )
     }
 
-    // 3. Safe appends at bottom (never overwrites other devices' rows; always RAW)
-    await appendRowsRaw(accessToken, spreadsheetId, tabName, appends)
+    // 3. Explicit A-column-anchored writes at bottom (prevents table auto-detection right-shift; always RAW)
+    const nextStartRow = Math.max(2, rows.length - deletedCount + 1)
+    await appendRowsRaw(accessToken, spreadsheetId, tabName, appends, nextStartRow)
   }
 
   // Final Pull (Push-then-Pull in 1 round-trip, read-only if targetYear does not exist)
