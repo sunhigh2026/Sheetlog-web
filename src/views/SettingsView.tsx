@@ -433,6 +433,30 @@ export function SettingsView({
         </ul>
       </section>
 
+      {/* Quiet X share link */}
+      <div className="flex justify-center pt-1">
+        <a
+          href={`https://x.com/intent/tweet?text=${encodeURIComponent(
+            '自分のGoogleスプレッドシートに自動でたまる日記帳「Logpia」を使っています。 #Logpia',
+          )}&url=${encodeURIComponent('https://logpia.hidapia.com')}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 rounded-full border border-[#E6E3DA] bg-white px-4 py-2 text-[12px] font-medium text-[#5B5852] transition-colors hover:border-[#CFCBC1] hover:text-[#232220]"
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+          </svg>
+          <span>Logpia を X でシェアする</span>
+        </a>
+      </div>
+
       {/* Legal & Operator links */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-1 text-[12px] text-[#9A978F]">
         <div className="flex items-center gap-4">
