@@ -26,6 +26,7 @@ const KEYS = {
   wasConnected: 'logpia_was_connected_v1',
   firstRecordTipDismissed: 'logpia_first_record_tip_dismissed_v1',
   guestMode: 'logpia_guest_mode',
+  lastEmail: 'logpia_last_email_v1',
 } as const
 
 function safeReadJson<T>(key: string, fallback: T): T {
@@ -348,11 +349,32 @@ export function hasLocalUserData(): boolean {
   return todos
 }
 
+export function loadLastEmail(): string | null {
+  try {
+    return localStorage.getItem(KEYS.lastEmail)
+  } catch {
+    return null
+  }
+}
+
+export function saveLastEmail(email: string | null): void {
+  try {
+    if (email) {
+      localStorage.setItem(KEYS.lastEmail, email)
+    } else {
+      localStorage.removeItem(KEYS.lastEmail)
+    }
+  } catch {
+    // Ignore storage access errors gracefully
+  }
+}
+
 export function clearSyncMetadataOnDisconnect(): void {
   saveSpreadsheetUrl(null)
   saveFolderUrl(null)
   saveLastSyncedAt(null)
   saveWasConnected(false)
+  saveLastEmail(null)
 }
 
 /**

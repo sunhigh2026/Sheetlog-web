@@ -76,6 +76,8 @@ export function mergeYearDiary(
 /**
  * Merge server rows for a target year (and optional previous-year incomplete ToDos)
  * with local ToDo state using version-checked rules.
+ * When `isGlobalTodoSource` is true (Method B `Logpia ToDo`), `remoteTodos` is the
+ * single cross-year source of truth for all synced ToDos.
  */
 export function mergeYearTodos(
   current: TodoItem[],
@@ -85,7 +87,14 @@ export function mergeYearTodos(
   stillPendingIds: Set<string>,
   prevYear?: number,
   remotePrevIncompleteTodos?: TodoItem[],
+  isGlobalTodoSource = false,
 ): TodoItem[] {
+  if (isGlobalTodoSource) {
+    const localStillPending = current.filter((t) => stillPendingIds.has(t.id))
+    const remoteWithoutOverridden = remoteTodos.filter((t) => !stillPendingIds.has(t.id))
+    return [...localStillPending, ...remoteWithoutOverridden]
+  }
+
   const otherYears: TodoItem[] = []
   const handlePrevYear = prevYear !== undefined && remotePrevIncompleteTodos !== undefined
 

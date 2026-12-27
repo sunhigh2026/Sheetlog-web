@@ -289,7 +289,7 @@ describe('sheets parsing, schema guard, and manual rows', () => {
     expect(writeCalls).toHaveLength(0)
   })
 
-  it('creates both 日記 and ToDo tabs with warning-only protection and RAW headers on new year', async () => {
+  it('creates 日記-only tab with initial formatting, warning-only protection, and RAW header on new year', async () => {
     const calls: Array<{ url: string; method: string; body?: string }> = []
     let folderCreated = false
     let sheetCreated = false
@@ -323,25 +323,13 @@ describe('sheets parsing, schema guard, and manual rows', () => {
         })
       }
       if (url.includes(':batchUpdate') && method === 'POST') {
-        const payload = JSON.parse(bodyStr ?? '{}') as { requests?: Array<{ addSheet?: unknown }> }
-        if (payload.requests?.some((r) => r.addSheet)) {
-          return jsonRes({
-            replies: [
-              {},
-              { addSheet: { properties: { sheetId: 20, title: TODO_SHEET_TITLE, gridProperties: { rowCount: 1000 } } } },
-            ],
-          })
-        }
         return jsonRes({ replies: [] })
       }
       if (url.includes('/values/') && method === 'PUT') {
         return jsonRes({})
       }
       if (url.includes('/values/') && method === 'GET') {
-        if (url.includes(encodeURIComponent(`'${DIARY_SHEET_TITLE}'`))) {
-          return jsonRes({ values: [[...DIARY_HEADERS]] })
-        }
-        return jsonRes({ values: [[...TODO_HEADERS]] })
+        return jsonRes({ values: [[...DIARY_HEADERS]] })
       }
       if (url.includes(':append') && method === 'POST') {
         return jsonRes({})
@@ -366,20 +354,124 @@ describe('sheets parsing, schema guard, and manual rows', () => {
     expect(res.year).toBe(2027)
     expect(res.availableYears).toEqual([2027])
 
-    const protectCall = calls.find(
+    const formatCall = calls.find(
       (c) => c.url.includes(':batchUpdate') && c.body?.includes('addProtectedRange'),
     )
-    expect(protectCall?.body).toContain(SHEET_PROTECTION_DESCRIPTION)
-    expect(protectCall?.body).toContain('"warningOnly":true')
+    expect(formatCall?.body).toContain(SHEET_PROTECTION_DESCRIPTION)
+    expect(formatCall?.body).toContain('"warningOnly":true')
+    expect(formatCall?.body).toContain('"frozenRowCount":1')
+    expect(formatCall?.body).toContain('"hiddenByUser":true')
+    expect(formatCall?.body).toContain('"wrapStrategy":"WRAP"')
+    expect(formatCall?.body).toContain('"bold":true')
+    expect(formatCall?.body).not.toContain('"addSheet"')
 
     const putHeaderCalls = calls.filter((c) => c.method === 'PUT' && c.url.includes('/values/'))
-    expect(putHeaderCalls).toHaveLength(2)
-    for (const c of putHeaderCalls) {
-      expect(c.url).toContain('valueInputOption=RAW')
-    }
+    expect(putHeaderCalls).toHaveLength(1)
+    expect(putHeaderCalls[0].url).toContain('valueInputOption=RAW')
+    expect(putHeaderCalls[0].url).toContain(encodeURIComponent(`'${DIARY_SHEET_TITLE}'`))
 
     const appendCall = calls.find((c) => c.url.includes(':append'))
     expect(appendCall?.url).toContain('valueInputOption=RAW')
+  })
+
+  it('creates Logpia ToDo file and migrates existing ToDo rows from Logpia YYYY deduplicating by ID', async () => {
+    const appendBodies: Array<{ url: string; body: { values?: unknown[][] } }> = []
+    let todoFileCreated = false
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const bodyStr = typeof init?.body === 'string' ? init.body : undefined
+
+      if (url.includes('/drive/v3/files') && method === 'GET') {
+        if (url.includes('application%2Fvnd.google-apps.folder')) {
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
+        }
+        return jsonRes({
+          files: todoFileCreated
+            ? [
+                { id: 'ss-2026', name: 'Logpia 2026' },
+                { id: 'ss-todo', name: 'Logpia ToDo' },
+              ]
+            : [{ id: 'ss-2026', name: 'Logpia 2026' }],
+        })
+      }
+      if (url.includes('/drive/v3/files') && method === 'POST') {
+        todoFileCreated = true
+        return jsonRes({ id: 'ss-todo', name: 'Logpia ToDo' })
+      }
+      if (url.includes('/ss-todo?fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [{ properties: { sheetId: 1, title: 'Sheet1', gridProperties: { rowCount: 1000 } } }],
+        })
+      }
+      if (url.includes('/ss-2026?fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [
+            { properties: { sheetId: 1, title: DIARY_SHEET_TITLE, gridProperties: { rowCount: 1000 } } },
+            { properties: { sheetId: 2, title: TODO_SHEET_TITLE, gridProperties: { rowCount: 1000 } } },
+          ],
+        })
+      }
+      if (url.includes(':batchUpdate') && method === 'POST') {
+        return jsonRes({ replies: [] })
+      }
+      if (url.includes('/values/') && method === 'PUT') {
+        return jsonRes({})
+      }
+      if (url.includes('/ss-2026/values/') && method === 'GET') {
+        if (url.includes(encodeURIComponent(`'${TODO_SHEET_TITLE}'`))) {
+          return jsonRes({
+            values: [
+              [...TODO_HEADERS],
+              ['legacy-1', '2026-12-01 09:00', '移行タスク1', '仕事', '未完了', '', '高'],
+              ['legacy-1', '2026-12-01 09:00', '重複タスク', '仕事', '未完了', '', '高'],
+              ['legacy-2', '2026-12-02 10:00', '移行タスク2', '', '完了', '', ''],
+            ],
+          })
+        }
+        return jsonRes({ values: [[...DIARY_HEADERS]] })
+      }
+      if (url.includes('/ss-todo/values/') && method === 'GET') {
+        return jsonRes({ values: [[...TODO_HEADERS]] })
+      }
+      if (url.includes(':append') && method === 'POST') {
+        appendBodies.push({
+          url,
+          body: JSON.parse(bodyStr ?? '{}') as { values?: unknown[][] },
+        })
+        return jsonRes({})
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    })
+
+    const res = await pushBatchAndPull('tok', 2026, [
+      {
+        id: 't-new-1',
+        type: 'todo',
+        date: '2026-12-27',
+        time: '12:00',
+        body: '新しいタスク',
+        tags: ['日常'],
+        status: '未完了',
+        dueDate: null,
+        priority: 'medium',
+        updatedAt: SYNCED_AT,
+        syncStatus: 'pending',
+      },
+    ])
+
+    expect(res.todoSpreadsheetId).toBe('ss-todo')
+    expect(res.todoSpreadsheetUrl).toBe('https://docs.google.com/spreadsheets/d/ss-todo/edit')
+    expect(appendBodies).toHaveLength(2)
+    expect(appendBodies[0].url).toContain('/ss-todo/')
+    expect(appendBodies[0].url).toContain('valueInputOption=RAW')
+    // Duplicate legacy-1 deduplicated during migration
+    expect(appendBodies[0].body.values).toHaveLength(2)
+    expect(appendBodies[0].body.values?.[0]?.[0]).toBe('legacy-1')
+    expect(appendBodies[0].body.values?.[1]?.[0]).toBe('legacy-2')
+    // New task appended after migration
+    expect(appendBodies[1].body.values?.[0]?.[0]).toBe('t-new-1')
   })
 
   it('updates original empty-ID row (backfilling UUID) and deletes empty-ID row safely', async () => {

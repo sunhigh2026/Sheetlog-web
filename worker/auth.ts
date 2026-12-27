@@ -301,6 +301,12 @@ export function isSameOriginApiGet(request: Request): boolean {
   return true
 }
 
+export function setNoCacheHeaders(headers: Headers): void {
+  headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  headers.set('Pragma', 'no-cache')
+  headers.set('Vary', 'Cookie')
+}
+
 export function jsonResponse(
   body: unknown,
   status = 200,
@@ -308,7 +314,7 @@ export function jsonResponse(
 ): Response {
   const headers = new Headers(extraHeaders)
   headers.set('Content-Type', 'application/json; charset=utf-8')
-  headers.set('Cache-Control', 'no-store, private')
+  setNoCacheHeaders(headers)
   return new Response(JSON.stringify(body), { status, headers })
 }
 
@@ -411,7 +417,10 @@ export async function handleLogin(request: Request, env: Env): Promise<Response>
   const url = new URL(request.url)
 
   if (!hasAuthConfig(env)) {
-    return Response.redirect(`${url.origin}/app?auth=misconfigured`, 302)
+    const headers = new Headers()
+    headers.set('Location', `${url.origin}/app?auth=misconfigured`)
+    setNoCacheHeaders(headers)
+    return new Response(null, { status: 302, headers })
   }
 
   const state = generateRandomToken(24)
@@ -441,7 +450,7 @@ export async function handleLogin(request: Request, env: Env): Promise<Response>
 
   const headers = new Headers()
   headers.set('Location', authUrl.toString())
-  headers.set('Cache-Control', 'no-store, private')
+  setNoCacheHeaders(headers)
   headers.append(
     'Set-Cookie',
     serializeCookie(OAUTH_STATE_COOKIE_NAME, encryptedState, {
@@ -460,7 +469,7 @@ export async function handleCallback(request: Request, env: Env): Promise<Respon
   const redirectWithCleanup = (status: string): Response => {
     const headers = new Headers()
     headers.set('Location', `${url.origin}/app?auth=${encodeURIComponent(status)}`)
-    headers.set('Cache-Control', 'no-store, private')
+    setNoCacheHeaders(headers)
     headers.append('Set-Cookie', clearCookieHeader(OAUTH_STATE_COOKIE_NAME, secure))
     return new Response(null, { status: 302, headers })
   }
@@ -566,7 +575,7 @@ export async function handleCallback(request: Request, env: Env): Promise<Respon
 
   const headers = new Headers()
   headers.set('Location', `${url.origin}/app?auth=connected`)
-  headers.set('Cache-Control', 'no-store, private')
+  setNoCacheHeaders(headers)
   headers.append('Set-Cookie', clearCookieHeader(OAUTH_STATE_COOKIE_NAME, secure))
   for (const cookie of setCookies) {
     headers.append('Set-Cookie', cookie)

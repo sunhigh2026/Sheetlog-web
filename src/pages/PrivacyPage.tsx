@@ -57,7 +57,7 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
                 <strong>Googleアカウント情報（メールアドレス・表示名・プロフィール画像）</strong>：ログイン状態の表示およびご本人確認のため。
               </li>
               <li>
-                <strong>Googleドライブへのアクセス権限（<code>https://www.googleapis.com/auth/drive.file</code>）</strong>：本サービス自身が作成した専用フォルダ「Logpia」および年別スプレッドシート「Logpia YYYY」を作成・読み書きするため。ユーザーが作成したその他のファイルやフォルダへは一切アクセスしません。
+                <strong>Googleドライブへのアクセス権限（<code>https://www.googleapis.com/auth/drive.file</code>）</strong>：本サービス自身が作成した専用フォルダ「Logpia」内の年別スプレッドシート「Logpia YYYY」（日記）および「Logpia ToDo」（ToDo）を作成・読み書きするため。ユーザーが作成したその他のファイルやフォルダへは一切アクセスしません。
               </li>
             </ul>
           </section>

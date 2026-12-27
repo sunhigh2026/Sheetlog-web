@@ -50,6 +50,8 @@ export interface PullYearResponse {
   hasLegacyTabs?: boolean
   spreadsheetId: string | null
   spreadsheetUrl: string | null
+  todoSpreadsheetId?: string | null
+  todoSpreadsheetUrl?: string | null
   folderId: string | null
   folderUrl: string | null
   syncedAt: string

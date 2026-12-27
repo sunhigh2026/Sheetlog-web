@@ -6,6 +6,7 @@ import {
   loadFirstRecordTipDismissed,
   loadFolderUrl,
   loadGuestMode,
+  loadLastEmail,
   loadLastSyncedAt,
   loadSavedTags,
   loadSpreadsheetUrl,
@@ -15,6 +16,7 @@ import {
   saveFirstRecordTipDismissed,
   saveFolderUrl,
   saveGuestMode,
+  saveLastEmail,
   saveLastSyncedAt,
   saveSpreadsheetUrl,
   saveTags,
@@ -263,6 +265,7 @@ export function useSheetLog() {
       setDiary((prev) =>
         mergeYearDiary(prev, payload.year, remoteDiary, pushedVersions, stillPendingDiary),
       )
+      const isGlobalTodoSource = Boolean(payload.todoSpreadsheetId || payload.todoSpreadsheetUrl)
       setTodos((prev) =>
         mergeYearTodos(
           prev,
@@ -272,6 +275,7 @@ export function useSheetLog() {
           stillPendingTodos,
           payload.prevYear,
           remotePrevTodos,
+          isGlobalTodoSource,
         ),
       )
 
@@ -436,13 +440,35 @@ export function useSheetLog() {
       if (!active) return
 
       if (me.authenticated && me.user) {
+        const previousEmail = loadLastEmail()
+        const switchedAccount =
+          Boolean(previousEmail && me.user.email) && previousEmail !== me.user.email
+        if (switchedAccount) {
+          clearAllLocalData()
+          diaryRef.current = []
+          setDiary([])
+          todosRef.current = []
+          setTodos([])
+          tagsDirtyRef.current = false
+          customTagsRef.current = DEFAULT_TAGS
+          setCustomTags(DEFAULT_TAGS)
+          spreadsheetUrlRef.current = null
+          setSpreadsheetUrl(null)
+          setFolderUrl(null)
+          setLastSyncedAt(null)
+          setHasLegacyTabs(false)
+          loadedYearsRef.current.clear()
+        }
+        if (me.user.email) {
+          saveLastEmail(me.user.email)
+        }
         setUser(me.user)
         userRef.current = me.user
         saveWasConnected(true)
         saveGuestMode(false)
         setGuestMode(false)
         setAuthChecked(true)
-        // Automatically uploads (merges) any pending local trial records and pulls latest
+        // Automatically uploads (merges) any pending local trial records (same account / first-time guest) and pulls latest
         await syncWithServer({ year: currentYearRef.current })
       } else {
         setAuthChecked(true)

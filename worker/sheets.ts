@@ -25,6 +25,7 @@ const DRIVE_API = 'https://www.googleapis.com/drive/v3'
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets'
 
 const FOLDER_NAME = 'Logpia'
+const TODO_FILE_NAME = 'Logpia ToDo'
 const YEAR_FILE_RE = /^Logpia (\d{4})$/
 
 export interface SchemaMismatchDetails {
@@ -66,6 +67,11 @@ interface SheetInfo {
   rowCount?: number
 }
 
+interface FolderSpreadsheets {
+  byYear: Map<number, string>
+  todoFileId: string | null
+}
+
 function escapeDriveQuery(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 }
@@ -96,13 +102,122 @@ function getTabRowRange(tabName: SheetTabName, rowNum: number): string {
   return `${quoteSheetTitle(tabName)}!A${rowNum}:${endCol}${rowNum}`
 }
 
+/**
+ * Build Google Sheets batchUpdate formatting requests applied when a sheet tab is newly created:
+ * - Hide column A (ID) visually while keeping it intact for sync
+ * - Optimize column widths (datetime 155px, body 420px, metadata 100-140px)
+ * - Style header row 1 (bold, #EAF4EE background, #1F2421 text, #CFE0D5 bottom border)
+ * - Enable text wrapping on body column (C)
+ */
+function buildTabFormattingRequests(
+  sheetId: number,
+  tabName: SheetTabName,
+): Array<Record<string, unknown>> {
+  const isDiary = tabName === DIARY_SHEET_TITLE
+  const colCount = isDiary ? DIARY_HEADERS.length : TODO_HEADERS.length
+  const colWidths = isDiary
+    ? [100, 155, 420, 140, 100] // A(hidden), B(日時), C(本文), D(タグ), E(気分)
+    : [100, 155, 420, 140, 100, 120, 100] // A(hidden), B(作成日時), C(本文), D(タグ), E(状態), F(期限), G(優先度)
+
+  const requests: Array<Record<string, unknown>> = [
+    // Hide A column (ID)
+    {
+      updateDimensionProperties: {
+        range: {
+          sheetId,
+          dimension: 'COLUMNS',
+          startIndex: 0,
+          endIndex: 1,
+        },
+        properties: {
+          hiddenByUser: true,
+        },
+        fields: 'hiddenByUser',
+      },
+    },
+    // Set comfortable column widths for B..end
+    ...colWidths.slice(1).map((pixelSize, idx) => ({
+      updateDimensionProperties: {
+        range: {
+          sheetId,
+          dimension: 'COLUMNS',
+          startIndex: idx + 1,
+          endIndex: idx + 2,
+        },
+        properties: { pixelSize },
+        fields: 'pixelSize',
+      },
+    })),
+    // Header row styling: bold, #EAF4EE bg, #1F2421 fg, bottom border #CFE0D5
+    {
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 0,
+          endRowIndex: 1,
+          startColumnIndex: 0,
+          endColumnIndex: colCount,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 0.9176, green: 0.9569, blue: 0.9333 }, // #EAF4EE
+            verticalAlignment: 'MIDDLE',
+            textFormat: {
+              bold: true,
+              foregroundColor: { red: 0.1216, green: 0.1412, blue: 0.1294 }, // #1F2421
+            },
+            borders: {
+              bottom: {
+                style: 'SOLID',
+                width: 1,
+                color: { red: 0.8118, green: 0.8784, blue: 0.8353 }, // #CFE0D5
+              },
+            },
+          },
+        },
+        fields:
+          'userEnteredFormat(backgroundColor,verticalAlignment,textFormat.bold,textFormat.foregroundColor,borders.bottom)',
+      },
+    },
+    // Body column (C): wrap long text nicely
+    {
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 1,
+          startColumnIndex: 2,
+          endColumnIndex: 3,
+        },
+        cell: {
+          userEnteredFormat: {
+            wrapStrategy: 'WRAP',
+            verticalAlignment: 'TOP',
+          },
+        },
+        fields: 'userEnteredFormat(wrapStrategy,verticalAlignment)',
+      },
+    },
+    // Warning-only protection to prevent accidental column deletion/reordering
+    {
+      addProtectedRange: {
+        protectedRange: {
+          range: { sheetId },
+          description: SHEET_PROTECTION_DESCRIPTION,
+          warningOnly: true,
+        },
+      },
+    },
+  ]
+
+  return requests
+}
+
 function makeSchemaMismatchError(
-  year: number,
+  fileName: string,
   spreadsheetId: string,
   tabName: SheetTabName,
   actualHeaderRow: unknown[],
 ): SheetsApiError {
-  const fileName = `Logpia ${year}`
   const expectedHeaders = [...getExpectedHeaders(tabName)]
   const actualHeaders = actualHeaderRow.map((cell) => String(cell ?? '').trim())
   const message = `スプレッドシート（${fileName} / ${tabName}）の列構成が変更されているため同期を一時停止しました。データ保護のため、スプレッドシートの『ファイル → 変更履歴』から元の列構成へ戻してください。`
@@ -210,10 +325,10 @@ async function ensureLogpiaFolder(accessToken: string): Promise<string> {
   return created.id
 }
 
-async function listYearSpreadsheets(
+async function listFolderSpreadsheets(
   accessToken: string,
   folderId: string,
-): Promise<Map<number, string>> {
+): Promise<FolderSpreadsheets> {
   const q = `'${escapeDriveQuery(folderId)}' in parents and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`
   const list = await googleFetch<{ files?: DriveFileMeta[] }>(
     accessToken,
@@ -221,8 +336,14 @@ async function listYearSpreadsheets(
   )
 
   const byYear = new Map<number, string>()
+  let todoFileId: string | null = null
+
   for (const file of list.files ?? []) {
     if (!file.id || !file.name) continue
+    if (file.name === TODO_FILE_NAME && !todoFileId) {
+      todoFileId = file.id
+      continue
+    }
     const match = file.name.match(YEAR_FILE_RE)
     if (!match) continue
     const year = Number(match[1])
@@ -230,7 +351,7 @@ async function listYearSpreadsheets(
       byYear.set(year, file.id)
     }
   }
-  return byYear
+  return { byYear, todoFileId }
 }
 
 async function listSpreadsheetSheets(accessToken: string, spreadsheetId: string): Promise<SheetInfo[]> {
@@ -315,7 +436,7 @@ async function addMissingTabs(
   )
 
   const addedSheets: SheetInfo[] = []
-  const protectionRequests: Array<Record<string, unknown>> = []
+  const formatRequests: Array<Record<string, unknown>> = []
 
   for (let i = 0; i < missingTabs.length; i += 1) {
     const props = addRes.replies?.[i]?.addSheet?.properties
@@ -326,24 +447,18 @@ async function addMissingTabs(
     }
     addedSheets.push(info)
     sheets.push(info)
-    protectionRequests.push({
-      addProtectedRange: {
-        protectedRange: {
-          range: { sheetId: info.sheetId },
-          description: SHEET_PROTECTION_DESCRIPTION,
-          warningOnly: true,
-        },
-      },
-    })
+    if (info.title === DIARY_SHEET_TITLE || info.title === TODO_SHEET_TITLE) {
+      formatRequests.push(...buildTabFormattingRequests(info.sheetId, info.title))
+    }
   }
 
-  if (protectionRequests.length > 0) {
+  if (formatRequests.length > 0) {
     await googleFetch(
       accessToken,
       `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
       {
         method: 'POST',
-        body: JSON.stringify({ requests: protectionRequests }),
+        body: JSON.stringify({ requests: formatRequests }),
       },
     )
   }
@@ -357,25 +472,48 @@ async function addMissingTabs(
   return sheets
 }
 
-function detectLegacyTabs(sheets: SheetInfo[]): boolean {
-  const hasDiary = sheets.some((s) => s.title === DIARY_SHEET_TITLE)
-  const hasTodo = sheets.some((s) => s.title === TODO_SHEET_TITLE)
-  if (sheets.some((s) => s.title === 'SheetLog' || s.title === 'Diary')) {
-    return true
-  }
-  return !hasDiary && !hasTodo && sheets.length > 0
+async function initializeBlankSheet1As(
+  accessToken: string,
+  spreadsheetId: string,
+  firstSheet: SheetInfo,
+  tabName: SheetTabName,
+): Promise<SheetInfo> {
+  await googleFetch(
+    accessToken,
+    `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: [
+          {
+            updateSheetProperties: {
+              properties: {
+                sheetId: firstSheet.sheetId,
+                title: tabName,
+                gridProperties: { frozenRowCount: 1 },
+              },
+              fields: 'title,gridProperties.frozenRowCount',
+            },
+          },
+          ...buildTabFormattingRequests(firstSheet.sheetId, tabName),
+        ],
+      }),
+    },
+  )
+  await writeTabHeaderRow(accessToken, spreadsheetId, tabName)
+  return { ...firstSheet, title: tabName }
 }
 
-async function ensureYearSpreadsheet(
+async function ensureSingleTabSpreadsheet(
   accessToken: string,
   folderId: string,
-  year: number,
-  knownFiles: Map<number, string>,
-): Promise<{ spreadsheetId: string; sheets: SheetInfo[] }> {
-  const existingId = knownFiles.get(year)
+  fileName: string,
+  tabName: SheetTabName,
+  existingId: string | null,
+): Promise<{ spreadsheetId: string; sheets: SheetInfo[]; createdNew: boolean }> {
   if (existingId) {
     let existingSheets = await listSpreadsheetSheets(accessToken, existingId)
-    // If a prior creation failed mid-way leaving only a completely blank Sheet1, reuse it as 日記
+    // If a prior creation failed mid-way leaving only a completely blank Sheet1, reuse it
     if (existingSheets.length === 1 && existingSheets[0].title === 'Sheet1') {
       const sheet1Range = `${quoteSheetTitle('Sheet1')}!A1:Z2`
       const checkRes = await googleFetch<{ values?: unknown[][] }>(
@@ -385,51 +523,20 @@ async function ensureYearSpreadsheet(
       const vals = checkRes.values ?? []
       const isBlank = vals.length === 0 || vals.every((row) => isRowEmpty(row ?? []))
       if (isBlank) {
-        const s = existingSheets[0]
-        await googleFetch(
+        const renamed = await initializeBlankSheet1As(
           accessToken,
-          `${SHEETS_API}/${encodeURIComponent(existingId)}:batchUpdate`,
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              requests: [
-                {
-                  updateSheetProperties: {
-                    properties: {
-                      sheetId: s.sheetId,
-                      title: DIARY_SHEET_TITLE,
-                      gridProperties: { frozenRowCount: 1 },
-                    },
-                    fields: 'title,gridProperties.frozenRowCount',
-                  },
-                },
-                {
-                  addProtectedRange: {
-                    protectedRange: {
-                      range: { sheetId: s.sheetId },
-                      description: SHEET_PROTECTION_DESCRIPTION,
-                      warningOnly: true,
-                    },
-                  },
-                },
-              ],
-            }),
-          },
+          existingId,
+          existingSheets[0],
+          tabName,
         )
-        await writeTabHeaderRow(accessToken, existingId, DIARY_SHEET_TITLE)
-        existingSheets = [{ ...s, title: DIARY_SHEET_TITLE }]
+        existingSheets = [renamed]
       }
     }
-    // Preserve all existing non-empty tabs untouched; only add missing 日記 / ToDo tabs
-    const updatedSheets = await addMissingTabs(accessToken, existingId, existingSheets, [
-      DIARY_SHEET_TITLE,
-      TODO_SHEET_TITLE,
-    ])
-    return { spreadsheetId: existingId, sheets: updatedSheets }
+    const updatedSheets = await addMissingTabs(accessToken, existingId, existingSheets, [tabName])
+    return { spreadsheetId: existingId, sheets: updatedSheets, createdNew: false }
   }
 
   // Create new spreadsheet in Logpia folder (compatible with drive.file minimal scope)
-  const fileName = `Logpia ${year}`
   const created = await googleFetch<DriveFileMeta>(
     accessToken,
     `${DRIVE_API}/files?fields=id,name`,
@@ -443,94 +550,119 @@ async function ensureYearSpreadsheet(
     },
   )
   const spreadsheetId = created.id
-  knownFiles.set(year, spreadsheetId)
 
   const initialSheets = await listSpreadsheetSheets(accessToken, spreadsheetId)
   const firstSheet = initialSheets[0] ?? { sheetId: 0, title: 'Sheet1', rowCount: 1000 }
+  const configured = await initializeBlankSheet1As(accessToken, spreadsheetId, firstSheet, tabName)
 
-  // Rename default sheet to 日記 and add ToDo tab, freeze row 1 on both, and apply warning-only protection
-  const addRes = await googleFetch<{
-    replies?: Array<{
-      addSheet?: {
-        properties?: { sheetId?: number; title?: string; gridProperties?: { rowCount?: number } }
-      }
-    }>
-  }>(
+  return { spreadsheetId, sheets: [configured], createdNew: true }
+}
+
+async function ensureYearSpreadsheet(
+  accessToken: string,
+  folderId: string,
+  year: number,
+  folderFiles: FolderSpreadsheets,
+): Promise<{ spreadsheetId: string; sheets: SheetInfo[] }> {
+  const existingId = folderFiles.byYear.get(year) ?? null
+  const result = await ensureSingleTabSpreadsheet(
     accessToken,
-    `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        requests: [
-          {
-            updateSheetProperties: {
-              properties: {
-                sheetId: firstSheet.sheetId,
-                title: DIARY_SHEET_TITLE,
-                gridProperties: { frozenRowCount: 1 },
-              },
-              fields: 'title,gridProperties.frozenRowCount',
-            },
-          },
-          {
-            addSheet: {
-              properties: {
-                title: TODO_SHEET_TITLE,
-                gridProperties: { frozenRowCount: 1 },
-              },
-            },
-          },
-        ],
-      }),
-    },
+    folderId,
+    `Logpia ${year}`,
+    DIARY_SHEET_TITLE,
+    existingId,
   )
+  folderFiles.byYear.set(year, result.spreadsheetId)
+  return { spreadsheetId: result.spreadsheetId, sheets: result.sheets }
+}
 
-  const todoProps = addRes.replies?.[1]?.addSheet?.properties
-  const diaryInfo: SheetInfo = {
-    sheetId: firstSheet.sheetId,
-    title: DIARY_SHEET_TITLE,
-    rowCount: firstSheet.rowCount,
-  }
-  const todoInfo: SheetInfo = {
-    sheetId: todoProps?.sheetId ?? 1,
-    title: TODO_SHEET_TITLE,
-    rowCount: todoProps?.gridProperties?.rowCount ?? 1000,
-  }
-
+async function appendRowsRaw(
+  accessToken: string,
+  spreadsheetId: string,
+  tabName: SheetTabName,
+  rows: (string | number)[][],
+): Promise<void> {
+  if (rows.length === 0) return
+  const endCol = tabName === DIARY_SHEET_TITLE ? 'E' : 'G'
+  const appendRange = `${quoteSheetTitle(tabName)}!A:${endCol}`
   await googleFetch(
     accessToken,
-    `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+    `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(appendRange)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     {
       method: 'POST',
       body: JSON.stringify({
-        requests: [
-          {
-            addProtectedRange: {
-              protectedRange: {
-                range: { sheetId: diaryInfo.sheetId },
-                description: SHEET_PROTECTION_DESCRIPTION,
-                warningOnly: true,
-              },
-            },
-          },
-          {
-            addProtectedRange: {
-              protectedRange: {
-                range: { sheetId: todoInfo.sheetId },
-                description: SHEET_PROTECTION_DESCRIPTION,
-                warningOnly: true,
-              },
-            },
-          },
-        ],
+        majorDimension: 'ROWS',
+        values: rows,
       }),
     },
   )
+}
 
-  await writeTabHeaderRow(accessToken, spreadsheetId, DIARY_SHEET_TITLE)
-  await writeTabHeaderRow(accessToken, spreadsheetId, TODO_SHEET_TITLE)
+/**
+ * Ensure the shared `Logpia ToDo` spreadsheet exists.
+ * On first creation ONLY, copy any existing ToDo tab rows from `Logpia ${currentYear}`
+ * while deduplicating by non-empty ID so legacy users migrate seamlessly.
+ */
+async function ensureTodoSpreadsheet(
+  accessToken: string,
+  folderId: string,
+  currentYear: number,
+  folderFiles: FolderSpreadsheets,
+): Promise<{ spreadsheetId: string; sheets: SheetInfo[] }> {
+  const result = await ensureSingleTabSpreadsheet(
+    accessToken,
+    folderId,
+    TODO_FILE_NAME,
+    TODO_SHEET_TITLE,
+    folderFiles.todoFileId,
+  )
+  folderFiles.todoFileId = result.spreadsheetId
 
-  return { spreadsheetId, sheets: [diaryInfo, todoInfo] }
+  if (result.createdNew) {
+    const legacyYearId = folderFiles.byYear.get(currentYear)
+    if (legacyYearId) {
+      const legacySheets = await listSpreadsheetSheets(accessToken, legacyYearId)
+      if (legacySheets.some((s) => s.title === TODO_SHEET_TITLE)) {
+        const legacyRows = await readTabValues(accessToken, legacyYearId, TODO_SHEET_TITLE)
+        if (
+          legacyRows.length > 1 &&
+          validateTabHeader(legacyRows[0] ?? [], TODO_HEADERS)
+        ) {
+          const seenIds = new Set<string>()
+          const rowsToCopy: (string | number)[][] = []
+          for (let i = 1; i < legacyRows.length; i += 1) {
+            const row = legacyRows[i] ?? []
+            if (isRowEmpty(row)) continue
+            const id = String(row[0] ?? '').trim()
+            if (id) {
+              if (seenIds.has(id)) continue
+              seenIds.add(id)
+            }
+            rowsToCopy.push([
+              id,
+              String(row[1] ?? ''),
+              String(row[2] ?? ''),
+              String(row[3] ?? ''),
+              String(row[4] ?? ''),
+              String(row[5] ?? ''),
+              String(row[6] ?? ''),
+            ])
+          }
+          await appendRowsRaw(accessToken, result.spreadsheetId, TODO_SHEET_TITLE, rowsToCopy)
+        }
+      }
+    }
+  }
+
+  return { spreadsheetId: result.spreadsheetId, sheets: result.sheets }
+}
+
+function detectLegacyTabs(sheets: SheetInfo[]): boolean {
+  const hasDiary = sheets.some((s) => s.title === DIARY_SHEET_TITLE)
+  if (sheets.some((s) => s.title === 'SheetLog' || s.title === 'Diary')) {
+    return true
+  }
+  return !hasDiary && sheets.length > 0
 }
 
 async function readTabValues(
@@ -547,7 +679,7 @@ async function readTabValues(
 }
 
 function assertTabHeaderOrThrow(
-  year: number,
+  fileName: string,
   spreadsheetId: string,
   tabName: SheetTabName,
   rows: unknown[][],
@@ -555,7 +687,7 @@ function assertTabHeaderOrThrow(
   if (rows.length === 0 || isRowEmpty(rows[0] ?? [])) return
   const expected = getExpectedHeaders(tabName)
   if (!validateTabHeader(rows[0] ?? [], expected)) {
-    throw makeSchemaMismatchError(year, spreadsheetId, tabName, rows[0] ?? [])
+    throw makeSchemaMismatchError(fileName, spreadsheetId, tabName, rows[0] ?? [])
   }
 }
 
@@ -674,7 +806,7 @@ export function parseTodoSheetRows(
   return records
 }
 
-function resolveRecordYear(record: SyncRecord, fallbackYear: number): number {
+function resolveDiaryYear(record: SyncRecord, fallbackYear: number): number {
   if (record.sheetYear !== undefined) return record.sheetYear
   if (!record.dateUnknown && record.date) {
     return getYearFromDateString(record.date, fallbackYear)
@@ -689,29 +821,86 @@ function resolveRecordTab(record: SyncRecord): SheetTabName {
   return record.type === 'todo' ? TODO_SHEET_TITLE : DIARY_SHEET_TITLE
 }
 
-async function readValidatedYearTabs(
+async function readPullResult(
   accessToken: string,
-  spreadsheetId: string,
+  folderId: string,
+  folderFiles: FolderSpreadsheets,
   year: number,
-  sheets: SheetInfo[],
   syncedAt: string,
-): Promise<{ diaryRecords: SyncRecord[]; todoRecords: SyncRecord[] }> {
+  options?: {
+    includePrevYearTodos?: boolean
+    ensuredDiarySheets?: SheetInfo[]
+    ensuredTodoSheets?: SheetInfo[]
+  },
+): Promise<PullYearResponse> {
+  const availableYears = Array.from(folderFiles.byYear.keys()).sort((a, b) => a - b)
+  const targetId = folderFiles.byYear.get(year) ?? null
+  const todoFileId = folderFiles.todoFileId
+
   let diaryRecords: SyncRecord[] = []
   let todoRecords: SyncRecord[] = []
+  let hasLegacyTabs = false
+  let prevYear: number | undefined
+  let prevYearIncompleteTodos: SyncRecord[] | undefined
 
-  if (sheets.some((s) => s.title === DIARY_SHEET_TITLE)) {
-    const rows = await readTabValues(accessToken, spreadsheetId, DIARY_SHEET_TITLE)
-    assertTabHeaderOrThrow(year, spreadsheetId, DIARY_SHEET_TITLE, rows)
-    diaryRecords = parseDiarySheetRows(rows, year, syncedAt)
+  if (targetId) {
+    const sheets =
+      options?.ensuredDiarySheets ?? (await listSpreadsheetSheets(accessToken, targetId))
+    hasLegacyTabs = detectLegacyTabs(sheets)
+    if (sheets.some((s) => s.title === DIARY_SHEET_TITLE)) {
+      const rows = await readTabValues(accessToken, targetId, DIARY_SHEET_TITLE)
+      assertTabHeaderOrThrow(`Logpia ${year}`, targetId, DIARY_SHEET_TITLE, rows)
+      diaryRecords = parseDiarySheetRows(rows, year, syncedAt)
+    }
+
+    // Legacy fallback: only read ToDo tab from Logpia YYYY when `Logpia ToDo` does not exist yet
+    if (!todoFileId && sheets.some((s) => s.title === TODO_SHEET_TITLE)) {
+      const rows = await readTabValues(accessToken, targetId, TODO_SHEET_TITLE)
+      assertTabHeaderOrThrow(`Logpia ${year}`, targetId, TODO_SHEET_TITLE, rows)
+      todoRecords = parseTodoSheetRows(rows, year, syncedAt)
+    }
   }
 
-  if (sheets.some((s) => s.title === TODO_SHEET_TITLE)) {
-    const rows = await readTabValues(accessToken, spreadsheetId, TODO_SHEET_TITLE)
-    assertTabHeaderOrThrow(year, spreadsheetId, TODO_SHEET_TITLE, rows)
-    todoRecords = parseTodoSheetRows(rows, year, syncedAt)
+  // Primary Method B ToDo source: single cross-year `Logpia ToDo` spreadsheet
+  if (todoFileId) {
+    const todoSheets =
+      options?.ensuredTodoSheets ?? (await listSpreadsheetSheets(accessToken, todoFileId))
+    if (todoSheets.some((s) => s.title === TODO_SHEET_TITLE)) {
+      const rows = await readTabValues(accessToken, todoFileId, TODO_SHEET_TITLE)
+      assertTabHeaderOrThrow(TODO_FILE_NAME, todoFileId, TODO_SHEET_TITLE, rows)
+      todoRecords = parseTodoSheetRows(rows, year, syncedAt)
+    }
+  } else if (options?.includePrevYearTodos) {
+    // Legacy prev-year incomplete ToDos fallback before `Logpia ToDo` exists
+    const py = year - 1
+    const prevId = folderFiles.byYear.get(py)
+    if (prevId) {
+      const prevSheets = await listSpreadsheetSheets(accessToken, prevId)
+      if (prevSheets.some((s) => s.title === TODO_SHEET_TITLE)) {
+        const prevRows = await readTabValues(accessToken, prevId, TODO_SHEET_TITLE)
+        assertTabHeaderOrThrow(`Logpia ${py}`, prevId, TODO_SHEET_TITLE, prevRows)
+        prevYear = py
+        prevYearIncompleteTodos = parseTodoSheetRows(prevRows, py, syncedAt).filter(
+          (t) => t.status === '未完了',
+        )
+      }
+    }
   }
 
-  return { diaryRecords, todoRecords }
+  return {
+    year,
+    availableYears,
+    records: [...diaryRecords, ...todoRecords],
+    ...(prevYear !== undefined ? { prevYear, prevYearIncompleteTodos } : {}),
+    ...(hasLegacyTabs ? { hasLegacyTabs: true } : {}),
+    spreadsheetId: targetId,
+    spreadsheetUrl: targetId ? spreadsheetEditUrl(targetId) : null,
+    todoSpreadsheetId: todoFileId,
+    todoSpreadsheetUrl: todoFileId ? spreadsheetEditUrl(todoFileId) : null,
+    folderId,
+    folderUrl: folderViewUrl(folderId),
+    syncedAt,
+  }
 }
 
 /**
@@ -732,66 +921,20 @@ export async function pullYear(
       records: [],
       spreadsheetId: null,
       spreadsheetUrl: null,
+      todoSpreadsheetId: null,
+      todoSpreadsheetUrl: null,
       folderId: null,
       folderUrl: null,
       syncedAt,
     }
   }
 
-  const yearFiles = await listYearSpreadsheets(accessToken, folderId)
-  const availableYears = Array.from(yearFiles.keys()).sort((a, b) => a - b)
-
-  const targetId = yearFiles.get(year) ?? null
-  let records: SyncRecord[] = []
-  let hasLegacyTabs = false
-  if (targetId) {
-    const sheets = await listSpreadsheetSheets(accessToken, targetId)
-    hasLegacyTabs = detectLegacyTabs(sheets)
-    const { diaryRecords, todoRecords } = await readValidatedYearTabs(
-      accessToken,
-      targetId,
-      year,
-      sheets,
-      syncedAt,
-    )
-    records = [...diaryRecords, ...todoRecords]
-  }
-
-  let prevYear: number | undefined
-  let prevYearIncompleteTodos: SyncRecord[] | undefined
-
-  if (options?.includePrevYearTodos) {
-    const py = year - 1
-    const prevId = yearFiles.get(py)
-    if (prevId) {
-      const prevSheets = await listSpreadsheetSheets(accessToken, prevId)
-      if (prevSheets.some((s) => s.title === TODO_SHEET_TITLE)) {
-        const prevRows = await readTabValues(accessToken, prevId, TODO_SHEET_TITLE)
-        assertTabHeaderOrThrow(py, prevId, TODO_SHEET_TITLE, prevRows)
-        prevYear = py
-        prevYearIncompleteTodos = parseTodoSheetRows(prevRows, py, syncedAt).filter(
-          (t) => t.status === '未完了',
-        )
-      }
-    }
-  }
-
-  return {
-    year,
-    availableYears,
-    records,
-    ...(prevYear !== undefined ? { prevYear, prevYearIncompleteTodos } : {}),
-    ...(hasLegacyTabs ? { hasLegacyTabs: true } : {}),
-    spreadsheetId: targetId,
-    spreadsheetUrl: targetId ? spreadsheetEditUrl(targetId) : null,
-    folderId,
-    folderUrl: folderViewUrl(folderId),
-    syncedAt,
-  }
+  const folderFiles = await listFolderSpreadsheets(accessToken, folderId)
+  return readPullResult(accessToken, folderId, folderFiles, year, syncedAt, options)
 }
 
 interface PreparedBucket {
-  year: number
+  fileName: string
   tabName: SheetTabName
   spreadsheetId: string
   sheetInfo: SheetInfo
@@ -810,60 +953,94 @@ export async function pushBatchAndPull(
   }
 
   const folderId = await ensureLogpiaFolder(accessToken)
-  const yearFiles = await listYearSpreadsheets(accessToken, folderId)
+  const folderFiles = await listFolderSpreadsheets(accessToken, folderId)
 
-  // Group changes by (year, tabName) so conversions (diary <-> todo) delete from source tab and append to target tab
-  const bucketMap = new Map<string, { year: number; tabName: SheetTabName; changes: SyncRecord[] }>()
+  // Group diary changes by record year (`Logpia YYYY` / `日記`) and all ToDo changes into the single `Logpia ToDo` (`ToDo`) bucket
+  const diaryBuckets = new Map<number, SyncRecord[]>()
+  const todoChanges: SyncRecord[] = []
+
   for (const record of changes) {
     if (!record || !record.id) continue
-    const y = resolveRecordYear(record, targetYear)
     const tabName = resolveRecordTab(record)
-    const key = `${y}::${tabName}`
-    const bucket = bucketMap.get(key) ?? { year: y, tabName, changes: [] }
-    bucket.changes.push(record)
-    bucketMap.set(key, bucket)
+    if (tabName === TODO_SHEET_TITLE) {
+      todoChanges.push(record)
+    } else {
+      const y = resolveDiaryYear(record, targetYear)
+      const list = diaryBuckets.get(y) ?? []
+      list.push(record)
+      diaryBuckets.set(y, list)
+    }
   }
 
-  // Phase 1: Validate ALL affected tabs' headers BEFORE performing any writes or deletes
+  // Phase 1: Ensure target files (only when non-delete writes exist) and validate ALL headers BEFORE any writes/deletes
   const preparedBuckets: PreparedBucket[] = []
-  const ensuredByYear = new Map<number, { spreadsheetId: string; sheets: SheetInfo[] }>()
+  let ensuredTargetDiarySheets: SheetInfo[] | undefined
+  let ensuredTodoSheets: SheetInfo[] | undefined
 
-  for (const bucket of bucketMap.values()) {
-    const hasWrites = bucket.changes.some((c) => c.syncStatus !== 'deleted')
-    let ensured = ensuredByYear.get(bucket.year)
+  for (const [year, bucketChanges] of diaryBuckets.entries()) {
+    const hasWrites = bucketChanges.some((c) => c.syncStatus !== 'deleted')
+    let spreadsheetId: string | null = folderFiles.byYear.get(year) ?? null
+    let sheets: SheetInfo[]
 
-    if (!ensured) {
-      if (!hasWrites) {
-        // Delete-only bucket: never create missing spreadsheet or tab
-        const existingId = yearFiles.get(bucket.year)
-        if (!existingId) continue
-        const existingSheets = await listSpreadsheetSheets(accessToken, existingId)
-        ensured = { spreadsheetId: existingId, sheets: existingSheets }
-        ensuredByYear.set(bucket.year, ensured)
-      } else {
-        ensured = await ensureYearSpreadsheet(accessToken, folderId, bucket.year, yearFiles)
-        ensuredByYear.set(bucket.year, ensured)
-      }
-    } else if (hasWrites && !ensured.sheets.some((s) => s.title === bucket.tabName)) {
-      ensured.sheets = await addMissingTabs(accessToken, ensured.spreadsheetId, ensured.sheets, [
-        bucket.tabName,
-      ])
+    if (!hasWrites) {
+      if (!spreadsheetId) continue
+      sheets = await listSpreadsheetSheets(accessToken, spreadsheetId)
+    } else {
+      const ensured = await ensureYearSpreadsheet(accessToken, folderId, year, folderFiles)
+      spreadsheetId = ensured.spreadsheetId
+      sheets = ensured.sheets
     }
 
-    const sheetInfo = ensured.sheets.find((s) => s.title === bucket.tabName)
+    if (year === targetYear) ensuredTargetDiarySheets = sheets
+
+    const sheetInfo = sheets.find((s) => s.title === DIARY_SHEET_TITLE)
     if (!sheetInfo) continue
 
-    const rows = await readTabValues(accessToken, ensured.spreadsheetId, bucket.tabName)
-    assertTabHeaderOrThrow(bucket.year, ensured.spreadsheetId, bucket.tabName, rows)
+    const fileName = `Logpia ${year}`
+    const rows = await readTabValues(accessToken, spreadsheetId, DIARY_SHEET_TITLE)
+    assertTabHeaderOrThrow(fileName, spreadsheetId, DIARY_SHEET_TITLE, rows)
 
     preparedBuckets.push({
-      year: bucket.year,
-      tabName: bucket.tabName,
-      spreadsheetId: ensured.spreadsheetId,
+      fileName,
+      tabName: DIARY_SHEET_TITLE,
+      spreadsheetId,
       sheetInfo,
       rows,
-      changes: bucket.changes,
+      changes: bucketChanges,
     })
+  }
+
+  if (todoChanges.length > 0) {
+    const hasWrites = todoChanges.some((c) => c.syncStatus !== 'deleted')
+    let spreadsheetId: string | null = folderFiles.todoFileId
+    let sheets: SheetInfo[] | null = null
+
+    if (!hasWrites) {
+      if (spreadsheetId) {
+        sheets = await listSpreadsheetSheets(accessToken, spreadsheetId)
+      }
+    } else {
+      const ensured = await ensureTodoSpreadsheet(accessToken, folderId, targetYear, folderFiles)
+      spreadsheetId = ensured.spreadsheetId
+      sheets = ensured.sheets
+    }
+
+    if (spreadsheetId && sheets) {
+      ensuredTodoSheets = sheets
+      const sheetInfo = sheets.find((s) => s.title === TODO_SHEET_TITLE)
+      if (sheetInfo) {
+        const rows = await readTabValues(accessToken, spreadsheetId, TODO_SHEET_TITLE)
+        assertTabHeaderOrThrow(TODO_FILE_NAME, spreadsheetId, TODO_SHEET_TITLE, rows)
+        preparedBuckets.push({
+          fileName: TODO_FILE_NAME,
+          tabName: TODO_SHEET_TITLE,
+          spreadsheetId,
+          sheetInfo,
+          rows,
+          changes: todoChanges,
+        })
+      }
+    }
   }
 
   // Phase 2: Apply pinpoint updates, row deletions (descending), and bottom appends (always RAW)
@@ -987,74 +1164,14 @@ export async function pushBatchAndPull(
     }
 
     // 3. Safe appends at bottom (never overwrites other devices' rows; always RAW)
-    if (appends.length > 0) {
-      const endCol = tabName === DIARY_SHEET_TITLE ? 'E' : 'G'
-      const appendRange = `${quoteSheetTitle(tabName)}!A:${endCol}`
-      await googleFetch(
-        accessToken,
-        `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(appendRange)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            majorDimension: 'ROWS',
-            values: appends,
-          }),
-        },
-      )
-    }
+    await appendRowsRaw(accessToken, spreadsheetId, tabName, appends)
   }
 
   // Final Pull (Push-then-Pull in 1 round-trip, read-only if targetYear does not exist)
-  const availableYears = Array.from(yearFiles.keys()).sort((a, b) => a - b)
   const syncedAt = new Date().toISOString()
-  const targetId = yearFiles.get(targetYear) ?? null
-  let records: SyncRecord[] = []
-  let hasLegacyTabs = false
-
-  if (targetId) {
-    const targetSheets =
-      ensuredByYear.get(targetYear)?.sheets ?? (await listSpreadsheetSheets(accessToken, targetId))
-    hasLegacyTabs = detectLegacyTabs(targetSheets)
-    const { diaryRecords, todoRecords } = await readValidatedYearTabs(
-      accessToken,
-      targetId,
-      targetYear,
-      targetSheets,
-      syncedAt,
-    )
-    records = [...diaryRecords, ...todoRecords]
-  }
-
-  let prevYear: number | undefined
-  let prevYearIncompleteTodos: SyncRecord[] | undefined
-
-  if (options?.includePrevYearTodos) {
-    const py = targetYear - 1
-    const prevId = yearFiles.get(py)
-    if (prevId) {
-      const prevSheets =
-        ensuredByYear.get(py)?.sheets ?? (await listSpreadsheetSheets(accessToken, prevId))
-      if (prevSheets.some((s) => s.title === TODO_SHEET_TITLE)) {
-        const prevRows = await readTabValues(accessToken, prevId, TODO_SHEET_TITLE)
-        assertTabHeaderOrThrow(py, prevId, TODO_SHEET_TITLE, prevRows)
-        prevYear = py
-        prevYearIncompleteTodos = parseTodoSheetRows(prevRows, py, syncedAt).filter(
-          (t) => t.status === '未完了',
-        )
-      }
-    }
-  }
-
-  return {
-    year: targetYear,
-    availableYears,
-    records,
-    ...(prevYear !== undefined ? { prevYear, prevYearIncompleteTodos } : {}),
-    ...(hasLegacyTabs ? { hasLegacyTabs: true } : {}),
-    spreadsheetId: targetId,
-    spreadsheetUrl: targetId ? spreadsheetEditUrl(targetId) : null,
-    folderId,
-    folderUrl: folderViewUrl(folderId),
-    syncedAt,
-  }
+  return readPullResult(accessToken, folderId, folderFiles, targetYear, syncedAt, {
+    includePrevYearTodos: options?.includePrevYearTodos,
+    ensuredDiarySheets: ensuredTargetDiarySheets,
+    ensuredTodoSheets,
+  })
 }

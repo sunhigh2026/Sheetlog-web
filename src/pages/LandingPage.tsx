@@ -757,7 +757,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-[#1F2421]">
                     <FileSpreadsheetIcon className="w-4 h-4 text-[#1D6F42]" />
-                    <span>Logpia {dates.year}</span>
+                    <span>{sheetTab === 'diary' ? `Logpia ${dates.year}` : 'Logpia ToDo'}</span>
                     <span className="text-[10px] text-[#8A8E88] font-normal">
                       （入力すると即反映）
                     </span>
@@ -1072,10 +1072,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <span>自動でスッキリ整理</span>
                   </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
-                    年別ファイル＆タブで自動整理
+                    日記は年別、ToDoは専用ファイルで自動整理
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed">
-                    マイドライブに「Logpia {dates.year}」のように年別ファイルを作成。「日記」と「ToDo」タブにきれいに分かれて保存されます。
+                    マイドライブの「Logpia」フォルダに、日記は「Logpia {dates.year}」の年別ファイル、ToDoは全期間共通の「Logpia ToDo」へ自動整理されます。
                   </p>
                 </div>
 
@@ -1090,23 +1090,20 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       <FolderOpenIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
                       Logpia
                     </span>
-                    <ChevronRightIcon className="w-3.5 h-3.5 text-[#A4A096]" />
-                    <span className="inline-flex items-center gap-1 bg-[#EAF4EE] px-2.5 py-1 rounded-lg border border-[#CFE0D5] text-[#1D6F42] font-semibold">
-                      <FileSpreadsheetIcon className="w-3.5 h-3.5" />
-                      Logpia {dates.year}
-                    </span>
                   </div>
 
-                  <div className="bg-white rounded-xl border border-[#EAE5DA] p-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="px-3 py-1 rounded-lg bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-semibold">
-                        日記
+                  <div className="bg-white rounded-xl border border-[#EAE5DA] p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-semibold">
+                        <FileSpreadsheetIcon className="w-3.5 h-3.5" />
+                        Logpia {dates.year}（日記）
                       </span>
-                      <span className="px-3 py-1 rounded-lg bg-[#F2EFE9] border border-[#E6E2D8] text-[#555C57] text-xs font-medium">
-                        ToDo
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F2EFE9] border border-[#E6E2D8] text-[#555C57] text-xs font-medium">
+                        <FileSpreadsheetIcon className="w-3.5 h-3.5" />
+                        Logpia ToDo
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#8A8E88]">年ごとに自動作成</span>
+                    <span className="text-[11px] text-[#8A8E88]">年またぎも安心</span>
                   </div>
                 </div>
               </div>
@@ -1299,7 +1296,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-[#E6E2D8]">
                       <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421]">
                         <FileSpreadsheetIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
-                        <span>Logpia {dates.year}（日記・ToDo）を参照中</span>
+                        <span>Logpia {dates.year}・Logpia ToDo を参照中</span>
                       </div>
                       <span className="text-[11px] font-medium text-[#1D6F42] bg-[#EAF4EE] px-2.5 py-0.5 rounded-full">
                         {activeScenario.aiName} の返答イメージ

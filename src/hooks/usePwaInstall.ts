@@ -12,14 +12,15 @@ function detectStandalone(): boolean {
   return window.matchMedia?.('(display-mode: standalone)').matches ?? false
 }
 
-function detectIosSafari(): boolean {
-  if (typeof navigator === 'undefined') return false
+function detectIosInfo(): { isIos: boolean; isIosSafari: boolean } {
+  if (typeof navigator === 'undefined') return { isIos: false, isIosSafari: false }
   const ua = navigator.userAgent
   const isIos =
     /iPhone|iPad|iPod/i.test(ua) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua)
-  return isIos && isSafari
+  const isNonSafariIos = /CriOS|FxiOS|EdgiOS|OPiOS|Line\/|Twitter|FBAN|FBAV|Instagram/i.test(ua)
+  const isSafari = /Safari/i.test(ua) && !isNonSafariIos
+  return { isIos, isIosSafari: isIos && isSafari }
 }
 
 function detectDesktop(): boolean {
@@ -30,7 +31,9 @@ function detectDesktop(): boolean {
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isStandalone] = useState<boolean>(() => detectStandalone())
-  const [isIosSafari] = useState<boolean>(() => detectIosSafari())
+  const [{ isIos, isIosSafari }] = useState<{ isIos: boolean; isIosSafari: boolean }>(() =>
+    detectIosInfo(),
+  )
   const [isDesktop, setIsDesktop] = useState<boolean>(() => detectDesktop())
   const [installed, setInstalled] = useState(false)
 
@@ -59,24 +62,25 @@ export function usePwaInstall() {
     }
   }, [])
 
-  const triggerInstall = useCallback(async (): Promise<boolean> => {
-    if (!deferredPrompt) return false
+  const triggerInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+    if (!deferredPrompt) return 'unavailable'
     try {
       await deferredPrompt.prompt()
       const choice = await deferredPrompt.userChoice
       setDeferredPrompt(null)
       if (choice.outcome === 'accepted') {
         setInstalled(true)
-        return true
+        return 'accepted'
       }
-      return false
+      return 'dismissed'
     } catch {
-      return false
+      return 'unavailable'
     }
   }, [deferredPrompt])
 
   return {
     isStandalone: isStandalone || installed,
+    isIos,
     isIosSafari,
     isDesktop,
     canPromptInstall: Boolean(deferredPrompt),

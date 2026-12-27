@@ -77,7 +77,13 @@ export function TodoView({
     return { incCount, compCount }
   }, [todos])
 
-  const displayedList = segment === 'incomplete' ? incomplete : completed
+  const COMPLETED_PAGE_SIZE = 50
+  const [completedLimit, setCompletedLimit] = useState(COMPLETED_PAGE_SIZE)
+
+  const displayedList =
+    segment === 'incomplete' ? incomplete : completed.slice(0, completedLimit)
+  const remainingCompleted =
+    segment === 'completed' ? Math.max(0, completed.length - completedLimit) : 0
 
   const handleQuickAdd = async (e?: React.FormEvent) => {
     e?.preventDefault()
@@ -251,18 +257,31 @@ export function TodoView({
               : '完了済みのToDoはまだありません'}
         </p>
       ) : (
-        <div className="paper-card divide-y divide-[#F0EEE7] px-5 py-1">
-          {displayedList.map((item) => (
-            <TodoRow
-              key={item.id}
-              item={item}
-              today={today}
-              collapseOnComplete={segment === 'incomplete'}
-              onToggleComplete={onToggleTodo}
-              onEdit={onEditTodo}
-              onDelete={onDeleteTodo}
-            />
-          ))}
+        <div className="space-y-3">
+          <div className="paper-card divide-y divide-[#F0EEE7] px-5 py-1">
+            {displayedList.map((item) => (
+              <TodoRow
+                key={item.id}
+                item={item}
+                today={today}
+                collapseOnComplete={segment === 'incomplete'}
+                onToggleComplete={onToggleTodo}
+                onEdit={onEditTodo}
+                onDelete={onDeleteTodo}
+              />
+            ))}
+          </div>
+          {remainingCompleted > 0 && (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => setCompletedLimit((n) => n + COMPLETED_PAGE_SIZE)}
+                className="inline-flex h-9 items-center rounded-full border border-[#E6E3DA] bg-white px-4 text-[12.5px] font-medium text-[#555C57] transition-colors hover:border-[#CFCBC1] hover:text-[#232220]"
+              >
+                さらに表示（残り {remainingCompleted}件）
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
