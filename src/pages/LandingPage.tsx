@@ -168,6 +168,34 @@ function buildFaqItems(year: number) {
       q: '途中で使うのをやめても、これまで書いた日記は残りますか？',
       a: `はい、ずっと手元に残ります。データはあなたのGoogleドライブ内に年別のスプレッドシート（Logpia ${year} など）として保存されているため、万が一サービスを使わなくなっても記録が消える心配はありません。`,
     },
+    {
+      q: 'セキュリティやデータ管理の詳しい仕組み（技術構成）を教えてください',
+      a: (
+        <div className="space-y-2.5">
+          <p>
+            Logpia は「開発者側に日記データを一切持たない」前提で、最小権限・サーバー非保存の構成で設計しています。
+          </p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li>
+              <strong className="font-semibold text-[#1F2421]">保存先とサーバー構成：</strong>
+              フロントエンド（React）と中継API（Cloudflare Workers）で構成されています。中継APIは認証とGoogle API通信の橋渡しのみを行い、データベース（KV / D1等）やサーバーログに日記・ToDoの本文を一切保存・出力しません。データはあなた自身のGoogleドライブ（<code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">Logpia</code> フォルダ）にのみ保存されます。
+            </li>
+            <li>
+              <strong className="font-semibold text-[#1F2421]">最小権限のGoogle連携：</strong>
+              OAuth 2.0（PKCE / <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">state</code> 検証付き）で、<code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">drive.file</code> と基本プロフィール（<code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">openid email profile</code>）のみを要求します。ドライブ全体や他シートの閲覧権限は持たないため、Logpia が作成した専用ファイル以外には技術的にアクセスできません。
+            </li>
+            <li>
+              <strong className="font-semibold text-[#1F2421]">セッションとキャッシュ保護：</strong>
+              セッション情報は <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">HttpOnly / Secure / SameSite=Lax</code> 属性付きで保護し、すべてのAPI通信にはキャッシュ無効化（<code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">Cache-Control: no-store</code>）を設定して端末・ネットワーク上でのデータ混線を防いでいます。
+            </li>
+            <li>
+              <strong className="font-semibold text-[#1F2421]">スプレッドシートのデータ保護：</strong>
+              シートへの書き込みはすべて <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">valueInputOption: RAW</code> で行い、数式インジェクションを防止しています。あわせて1行目ヘッダー検証ガードと警告付きシート保護により、誤編集によるデータ破損を防ぎます。
+            </li>
+          </ul>
+        </div>
+      ),
+    },
   ]
 }
 
