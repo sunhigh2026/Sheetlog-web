@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BottomNav } from '../components/BottomNav'
 import { BrandMark } from '../components/BrandMark'
 import { ComposerCard } from '../components/ComposerCard'
+import { DiaryCalendarCard } from '../components/DiaryCalendarCard'
 import {
   ArrowRightIcon,
   CalendarIcon,
@@ -23,11 +24,25 @@ import {
   SparklesIcon,
 } from '../components/LpIcons'
 import { MoodIcon } from '../components/MoodIcons'
+import { TodoRow } from '../components/TodoRow'
 import type { AppRoute } from '../hooks/usePathname'
 import { hasLocalUserData, loadGuestMode, loadWasConnected } from '../services/storage'
 import { fetchAuthMe, hasAuthHintCookie } from '../services/syncApi'
-import { getMoodLabel, type MoodLevel, type TabId, type TodoPriority } from '../types/sheetlog'
-import { addDays, formatShortDate, getTodayDateString, parseDateParts } from '../utils/date'
+import {
+  getMoodLabel,
+  type DiaryEntry,
+  type MoodLevel,
+  type TabId,
+  type TodoItem,
+  type TodoPriority,
+} from '../types/sheetlog'
+import {
+  addDays,
+  formatShortDate,
+  getJapaneseWeekday,
+  getTodayDateString,
+  parseDateParts,
+} from '../utils/date'
 
 interface LandingPageProps {
   onNavigate: (route: AppRoute) => void
@@ -49,14 +64,6 @@ interface DemoTodoRow {
   completed: boolean
   dueDate: string | null
   priority: TodoPriority | null
-}
-
-interface BentoTodoItem {
-  id: string
-  text: string
-  due: string
-  priority: '高' | '中' | '低'
-  done: boolean
 }
 
 const DEFAULT_DEMO_TAGS = ['仕事', '日常', '学び', '健康', '買い物']
@@ -155,22 +162,50 @@ function buildFaqItems(year: number) {
   ]
 }
 
-const CALENDAR_PATTERN: Array<MoodLevel | null> = [
-  4,
-  3,
-  4,
-  2,
-  4,
-  5,
-  4,
-  null,
-  3,
-  4,
-  5,
-  4,
-  4,
-  4,
-]
+function buildSampleMonthDiary(year: number, month: number, today: string): DiaryEntry[] {
+  const { day: todayDay } = parseDateParts(today)
+  const moodCycle: MoodLevel[] = [4, 3, 4, 2, 4, 5, 4, 3, 5, 4, 4, 3, 4, 5, 2, 4, 3, 4, 5, 4, 4]
+  const skipOffsets = new Set([3, 7, 12, 16, 20])
+  const doubleEntryDays = new Set([5, 11, todayDay])
+  const entries: DiaryEntry[] = []
+
+  const maxDay = Math.min(todayDay, 28)
+  for (let d = 1; d <= maxDay; d += 1) {
+    if (d !== todayDay && skipOffsets.has(d)) continue
+    const iso = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    const mood = moodCycle[(d - 1) % moodCycle.length]
+    const weekday = getJapaneseWeekday(iso)
+    entries.push({
+      id: `sample-cal-${d}`,
+      type: 'diary',
+      date: iso,
+      time: '20:30',
+      weekday,
+      mood,
+      tags: ['日常'],
+      body: 'サンプルの記録',
+      year,
+      updatedAt: `${iso}T20:30:00.000Z`,
+      syncStatus: 'synced',
+    })
+    if (doubleEntryDays.has(d)) {
+      entries.push({
+        id: `sample-cal-${d}-am`,
+        type: 'diary',
+        date: iso,
+        time: '08:15',
+        weekday,
+        mood: d === todayDay ? 4 : mood,
+        tags: ['朝'],
+        body: 'サンプルの記録',
+        year,
+        updatedAt: `${iso}T08:15:00.000Z`,
+        syncStatus: 'synced',
+      })
+    }
+  }
+  return entries
+}
 
 export function LandingPage({ onNavigate }: LandingPageProps) {
   const [isReturning, setIsReturning] = useState<boolean>(
@@ -200,12 +235,6 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     const tomorrow = addDays(today, 1)
     const fourDaysLater = addDays(today, 4)
     const { year, month } = parseDateParts(today)
-    const calendarCells = CALENDAR_PATTERN.map((mood, idx) => {
-      const offset = idx - 13
-      const iso = addDays(today, offset)
-      const { day } = parseDateParts(iso)
-      return { iso, day, mood, today: offset === 0 }
-    })
     return {
       today,
       yesterday,
@@ -213,9 +242,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       fourDaysLater,
       year,
       month,
-      calendarCells,
     }
   }, [])
+
+  const sampleMonthDiary = useMemo(
+    () => buildSampleMonthDiary(dates.year, dates.month, dates.today),
+    [dates.year, dates.month, dates.today],
+  )
+  const [calViewYear, setCalViewYear] = useState<number>(() => dates.year)
+  const [calViewMonth, setCalViewMonth] = useState<number>(() => dates.month - 1)
+  const [calSelectedDate, setCalSelectedDate] = useState<string | null>(null)
 
   const faqItems = useMemo(() => buildFaqItems(dates.year), [dates.year])
 
@@ -326,22 +362,53 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     )
   }
 
-  // Bento card 2 interactive mini ToDo
-  const [bentoTodos, setBentoTodos] = useState<BentoTodoItem[]>(() => [
-    { id: 'bt-1', text: '週末の買い物メモ整理', due: '今日', priority: '高', done: false },
+  // Bento card 2 interactive real TodoRow items
+  const [bentoTodos, setBentoTodos] = useState<TodoItem[]>(() => [
+    {
+      id: 'bt-1',
+      type: 'todo',
+      createdAt: `${dates.today} 09:00`,
+      status: '未完了',
+      priority: 'high',
+      dueDate: dates.today,
+      tags: ['買い物'],
+      content: '週末の買い物メモ整理',
+      updatedAt: `${dates.today}T09:00:00.000Z`,
+      syncStatus: 'synced',
+    },
     {
       id: 'bt-2',
-      text: '月末の振り返りをする',
-      due: formatShortDate(dates.fourDaysLater),
-      priority: '中',
-      done: false,
+      type: 'todo',
+      createdAt: `${dates.yesterday} 18:00`,
+      status: '未完了',
+      priority: 'medium',
+      dueDate: dates.fourDaysLater,
+      tags: ['振り返り'],
+      content: '月末の振り返りをする',
+      updatedAt: `${dates.yesterday}T18:00:00.000Z`,
+      syncStatus: 'synced',
     },
-    { id: 'bt-3', text: 'ホーム画面にLogpia追加', due: '完了', priority: '中', done: true },
+    {
+      id: 'bt-3',
+      type: 'todo',
+      createdAt: `${dates.yesterday} 10:00`,
+      status: '完了',
+      priority: 'low',
+      dueDate: null,
+      tags: ['設定'],
+      content: 'ホーム画面にLogpia追加',
+      updatedAt: `${dates.yesterday}T10:00:00.000Z`,
+      syncStatus: 'synced',
+    },
   ])
 
   const toggleBentoTodo = (id: string) => {
     setBentoTodos((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, status: item.status === '完了' ? '未完了' : '完了' }
+          : item,
+      ),
     )
   }
 
@@ -908,52 +975,22 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </p>
                 </div>
 
-                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span className="text-xs font-bold text-[#1F2421]">
-                      {dates.year}年 {dates.month}月
-                    </span>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs text-[#555C57]">
-                        今月の記入率 <strong className="text-[#1D6F42]">68%</strong>
-                      </span>
-                      <div className="w-24 sm:w-32 h-2 rounded-full bg-[#E6E2D8] overflow-hidden">
-                        <div className="h-full w-[68%] rounded-full bg-[#1D6F42]" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1.5 text-center">
-                    {['日', '月', '火', '水', '木', '金', '土'].map((d) => (
-                      <div key={d} className="text-[10px] text-[#8A8E88] pb-1">
-                        {d}
-                      </div>
-                    ))}
-                    {dates.calendarCells.map((cell) => (
-                      <div
-                        key={cell.iso}
-                        className={`rounded-xl py-1.5 px-1 flex flex-col items-center justify-center min-h-[44px] border ${
-                          cell.today
-                            ? 'bg-[#EAF4EE] border-[#1D6F42] text-[#1F2421] font-bold'
-                            : cell.mood
-                              ? 'bg-white border-[#EAE5DA] text-[#1F2421]'
-                              : 'bg-transparent border-transparent text-[#A4A096]'
-                        }`}
-                      >
-                        <span className="text-[11px] leading-none mb-1">{cell.day}</span>
-                        {cell.mood ? (
-                          <MoodIcon
-                            level={cell.mood}
-                            size={14}
-                            active={cell.today}
-                            className={cell.today ? 'text-[#1D6F42]' : 'text-[#555C57]'}
-                          />
-                        ) : (
-                          <span className="w-3.5 h-3.5" />
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-2.5 sm:p-3.5">
+                  <DiaryCalendarCard
+                    diary={sampleMonthDiary}
+                    today={dates.today}
+                    selectedDate={calSelectedDate}
+                    viewYear={calViewYear}
+                    viewMonth={calViewMonth}
+                    onChangeMonth={(y, m) => {
+                      setCalViewYear(y)
+                      setCalViewMonth(m)
+                    }}
+                    onSelectFilledDate={(iso) =>
+                      setCalSelectedDate((prev) => (prev === iso ? null : iso))
+                    }
+                    onSelectEmptyDate={() => onNavigate('/app')}
+                  />
                 </div>
               </div>
 
@@ -972,46 +1009,18 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </p>
                 </div>
 
-                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-3.5 space-y-2">
-                  <div className="text-[11px] text-[#8A8E88] px-1 mb-1">
+                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-3 space-y-2">
+                  <div className="text-[11px] text-[#8A8E88] px-1">
                     クリックして完了を試せます
                   </div>
                   {bentoTodos.map((todo) => (
-                    <button
+                    <TodoRow
                       key={todo.id}
-                      type="button"
-                      onClick={() => toggleBentoTodo(todo.id)}
-                      className="w-full text-left bg-white hover:bg-[#F7F5EF] rounded-xl border border-[#EAE5DA] p-2.5 flex items-start gap-2.5 transition-colors cursor-pointer"
-                    >
-                      {todo.done ? (
-                        <CheckCircle2Icon className="w-4 h-4 text-[#1D6F42] shrink-0 mt-0.5" />
-                      ) : (
-                        <CircleIcon className="w-4 h-4 text-[#B5B0A4] shrink-0 mt-0.5" />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div
-                          className={`text-xs font-medium truncate ${
-                            todo.done ? 'line-through text-[#8A8E88]' : 'text-[#1F2421]'
-                          }`}
-                        >
-                          {todo.text}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <span
-                            className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                              todo.priority === '高'
-                                ? 'bg-[#FDF0ED] text-[#B84A39]'
-                                : 'bg-[#F2EFE9] text-[#555C57]'
-                            }`}
-                          >
-                            優先度：{todo.priority}
-                          </span>
-                          <span className="text-[10px] text-[#8A8E88]">
-                            期限 {todo.due}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
+                      item={todo}
+                      today={dates.today}
+                      collapseOnComplete={false}
+                      onToggleComplete={toggleBentoTodo}
+                    />
                   ))}
                 </div>
               </div>
