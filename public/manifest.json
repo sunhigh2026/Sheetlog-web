@@ -1,7 +1,7 @@
 {
   "name": "Logpia",
   "short_name": "Logpia",
-  "description": "自分のGoogleスプレッドシートに自動で貯まる、無料の日記・ToDoアプリ。",
+  "description": "インストール不要でブラウザから使える、自分のGoogleスプレッドシートに自動で貯まる無料のWeb日記帳。",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",

@@ -11,7 +11,7 @@ function normalizePath(pathname: string): AppRoute {
 }
 
 const ROUTE_TITLES: Record<AppRoute, string> = {
-  '/': 'Logpia｜Googleスプレッドシートに自動で貯まる日記・ToDoアプリ',
+  '/': 'Logpia｜インストール不要でブラウザから使える、スプレッドシートに貯まる日記帳',
   '/app': 'Logpia',
   '/privacy': 'プライバシーポリシー｜Logpia',
   '/terms': '利用規約｜Logpia',

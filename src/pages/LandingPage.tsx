@@ -153,7 +153,7 @@ function buildFaqItems(year: number) {
     },
     {
       q: 'iPhoneやAndroidのスマホアプリはありますか？',
-      a: 'App Store や Google Play からのインストールは不要で、Safari や Chrome から「ホーム画面に追加」するだけでアプリのように1タップ起動できます。PCとスマホの両方でログインしておけば、書いた記録は自動で同期されます。',
+      a: 'ストアからのダウンロード不要で、ホーム画面に追加すればアプリ感覚で1タップ起動できます。PCとスマホの両方でログインしておけば、書いた記録は自動で同期されます。',
     },
     {
       q: '途中で使うのをやめても、これまで書いた日記は残りますか？',
@@ -491,7 +491,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             <div className="lg:col-span-6 lg:pt-8">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-medium mb-6">
                 <FileSpreadsheetIcon className="w-3.5 h-3.5" />
-                <span>Googleドライブに自動保存・無料の日記アプリ</span>
+                <span>インストール不要・Googleドライブに自動保存</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#1F2421] leading-[1.28] mb-5">
@@ -501,11 +501,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               </h1>
 
               <p className="text-base sm:text-[17px] text-[#555C57] leading-relaxed mb-8">
-                思いついた1行日記も、今日のToDoも。開発者のサーバーには保存せず、
+                思いついた1行日記も、今日のToDoも。開発者のサーバーには保存せず、ブラウザからそのまま
                 <strong className="font-semibold text-[#1F2421]">
                   あなた自身のGoogleドライブ
                 </strong>
-                に自動でたまる安心の日記アプリです。
+                に自動でたまる安心の日記帳です。
               </p>
 
               <div className="flex flex-col sm:flex-row gap-3 mb-7">
@@ -533,8 +533,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               {/* 3つの小チェック */}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-[#555C57]">
                 {[
+                  'インストール不要・すぐ書ける',
                   '100% 自分のGoogleドライブに保存',
-                  '登録不要でお試しOK',
                   'ずっと無料・最小権限',
                 ].map((item) => (
                   <div key={item} className="flex items-center gap-1.5">
@@ -1115,7 +1115,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     PC・iPhone・Androidで自動同期
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed">
-                    ホーム画面に追加すればアプリ感覚で1タップ起動。外出先はスマホ、振り返りはPCでシームレスに使えます。
+                    ストアからのダウンロード不要で、ホーム画面に追加すればアプリ感覚で1タップ起動できます。外出先はスマホ、振り返りはPCでシームレスに使えます。
                   </p>
                 </div>
 
