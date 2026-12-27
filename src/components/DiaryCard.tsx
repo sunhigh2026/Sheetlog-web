@@ -40,14 +40,18 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
     <article className="paper-card px-5 py-4 transition-colors hover:border-[#DCD8CE]">
       {/* Subtle metadata row (sibling to edit button, avoiding nested interactive controls) */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#9A978F]">
-          <time className="tabular-nums">
-            {showDate ? `${entry.date}（${entry.weekday}） ${entry.time}` : entry.time}
-          </time>
-          <span className="text-[#DCD8CE]" aria-hidden="true">
-            ·
-          </span>
-          <MoodBadge level={entry.mood} />
+        <div className="flex min-h-[20px] flex-wrap items-center gap-2 text-[12px] text-[#9A978F]">
+          {!entry.dateUnknown && entry.time && (
+            <time className="tabular-nums">
+              {showDate ? `${entry.date}（${entry.weekday}） ${entry.time}` : entry.time}
+            </time>
+          )}
+          {!entry.dateUnknown && entry.time && entry.mood !== null && (
+            <span className="text-[#DCD8CE]" aria-hidden="true">
+              ·
+            </span>
+          )}
+          {entry.mood !== null && <MoodBadge level={entry.mood} />}
         </div>
 
         {(onEdit || onDelete) && (
@@ -143,9 +147,13 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
           onClick={() => onEdit(entry)}
           className="mt-2.5 block w-full rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
         >
-          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#232220]">
-            {entry.body}
-          </p>
+          {entry.body.trim() ? (
+            <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#232220]">
+              {entry.body}
+            </p>
+          ) : (
+            <p className="text-[14px] text-[#A5A29A]">（本文なし）</p>
+          )}
           {entry.tags.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {entry.tags.map((tag) => (
@@ -158,9 +166,13 @@ export function DiaryCard({ entry, showDate = false, onEdit, onDelete }: DiaryCa
         </button>
       ) : (
         <div className="mt-2.5">
-          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#232220]">
-            {entry.body}
-          </p>
+          {entry.body.trim() ? (
+            <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#232220]">
+              {entry.body}
+            </p>
+          ) : (
+            <p className="text-[14px] text-[#A5A29A]">（本文なし）</p>
+          )}
           {entry.tags.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {entry.tags.map((tag) => (

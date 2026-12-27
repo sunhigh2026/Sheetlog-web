@@ -65,27 +65,35 @@ export function DiaryView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return diary.filter((entry) => {
-      if (selectedDate && entry.date !== selectedDate) return false
+      if (selectedDate && (entry.dateUnknown || entry.date !== selectedDate)) return false
       if (activeTag && !entry.tags.includes(activeTag)) return false
       if (activeMood !== null && entry.mood !== activeMood) return false
       if (!q) return true
       return (
         entry.body.toLowerCase().includes(q) ||
         entry.tags.some((t) => t.toLowerCase().includes(q)) ||
-        entry.date.includes(q)
+        (!entry.dateUnknown && entry.date.includes(q))
       )
     })
   }, [diary, selectedDate, query, activeTag, activeMood])
 
   const groupedByDate = useMemo(() => {
-    const groups: Array<{ date: string; entries: DiaryEntry[] }> = []
+    const groups: Array<{ date: string; isUnknown: boolean; entries: DiaryEntry[] }> = []
+    const unknownEntries: DiaryEntry[] = []
     for (const entry of filtered) {
+      if (entry.dateUnknown || !entry.date) {
+        unknownEntries.push(entry)
+        continue
+      }
       const last = groups[groups.length - 1]
-      if (last && last.date === entry.date) {
+      if (last && !last.isUnknown && last.date === entry.date) {
         last.entries.push(entry)
       } else {
-        groups.push({ date: entry.date, entries: [entry] })
+        groups.push({ date: entry.date, isUnknown: false, entries: [entry] })
       }
+    }
+    if (unknownEntries.length > 0) {
+      groups.push({ date: '__unknown__', isUnknown: true, entries: unknownEntries })
     }
     return groups
   }, [filtered])
@@ -128,13 +136,13 @@ export function DiaryView({
   const handleCopyScope = (scope: 'filtered' | 'week' | 'month') => {
     if (scope === 'week') {
       const start = getStartOfWeekDate(today)
-      const list = diary.filter((e) => e.date >= start && e.date <= today)
+      const list = diary.filter((e) => !e.dateUnknown && e.date >= start && e.date <= today)
       void copyEntries(list, '今週')
       return
     }
     if (scope === 'month') {
       const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`
-      const list = diary.filter((e) => e.date.startsWith(prefix))
+      const list = diary.filter((e) => !e.dateUnknown && e.date.startsWith(prefix))
       void copyEntries(list, `${viewYear}年${viewMonth + 1}月`)
       return
     }
@@ -352,25 +360,27 @@ export function DiaryView({
         ) : (
           <div className="space-y-6">
             {groupedByDate.map((group) => (
-              <section key={group.date} aria-label={group.date}>
+              <section key={group.date} aria-label={group.isUnknown ? '日付不明' : group.date}>
                 <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
                   <div className="flex items-baseline gap-2">
                     <h2 className="text-[12.5px] font-medium tracking-[0.03em] text-[#78756E]">
-                      {formatDisplayDate(group.date, true)}
+                      {group.isUnknown ? '日付不明' : formatDisplayDate(group.date, true)}
                     </h2>
                     <span className="text-[11.5px] tabular-nums text-[#A5A29A]">
                       （{group.entries.length}件）
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onComposeForDate(group.date)}
-                    aria-label={`${formatDisplayDate(group.date, true)}に日記を追加`}
-                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-2.5 text-[11.5px] font-medium text-[#5B7B6F] transition-colors hover:border-[#5B7B6F]/45 hover:bg-[#F1F5F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
-                  >
-                    <span aria-hidden="true">+</span>
-                    <span>追加</span>
-                  </button>
+                  {!group.isUnknown && (
+                    <button
+                      type="button"
+                      onClick={() => onComposeForDate(group.date)}
+                      aria-label={`${formatDisplayDate(group.date, true)}に日記を追加`}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-2.5 text-[11.5px] font-medium text-[#5B7B6F] transition-colors hover:border-[#5B7B6F]/45 hover:bg-[#F1F5F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
+                    >
+                      <span aria-hidden="true">+</span>
+                      <span>追加</span>
+                    </button>
+                  )}
                 </div>
                 <div className="space-y-3">
                   {group.entries.map((entry) => (

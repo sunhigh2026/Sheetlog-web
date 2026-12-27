@@ -39,6 +39,8 @@ import {
 } from '../services/syncMerge'
 import {
   DEFAULT_TAGS,
+  DIARY_SHEET_TITLE,
+  TODO_SHEET_TITLE,
   type AuthUser,
   type DiaryEntry,
   type HeaderSyncStatus,
@@ -52,6 +54,7 @@ import {
 import {
   generateUuid,
   getJapaneseWeekday,
+  getNowDateTime,
   getTodayDateString,
   getYearFromDateString,
   sortDiaryEntriesDesc,
@@ -67,7 +70,7 @@ import {
 export interface AddDiaryInput {
   date: string
   time: string
-  mood: MoodLevel
+  mood: MoodLevel | null
   tags: string[]
   body: string
 }
@@ -141,6 +144,7 @@ export function useSheetLog() {
     loadFirstRecordTipDismissed(),
   )
   const [justCreatedFirstLocal, setJustCreatedFirstLocal] = useState(false)
+  const [hasLegacyTabs, setHasLegacyTabs] = useState(false)
 
   const diaryRef = useRef(diary)
   const todosRef = useRef(todos)
@@ -249,6 +253,10 @@ export function useSheetLog() {
       pushedVersions: Map<string, PushedRecordVersion>,
     ) => {
       const { diary: remoteDiary, todos: remoteTodos } = splitSyncRecords(payload.records)
+      const remotePrevTodos =
+        payload.prevYear !== undefined && payload.prevYearIncompleteTodos !== undefined
+          ? splitSyncRecords(payload.prevYearIncompleteTodos).todos
+          : undefined
       const stillPendingDiary = computeStillPendingIds(diaryRef.current, pushedVersions)
       const stillPendingTodos = computeStillPendingIds(todosRef.current, pushedVersions)
 
@@ -256,7 +264,15 @@ export function useSheetLog() {
         mergeYearDiary(prev, payload.year, remoteDiary, pushedVersions, stillPendingDiary),
       )
       setTodos((prev) =>
-        mergeYearTodos(prev, payload.year, remoteTodos, pushedVersions, stillPendingTodos),
+        mergeYearTodos(
+          prev,
+          payload.year,
+          remoteTodos,
+          pushedVersions,
+          stillPendingTodos,
+          payload.prevYear,
+          remotePrevTodos,
+        ),
       )
 
       if (
@@ -272,6 +288,9 @@ export function useSheetLog() {
       }
       setLastSyncedAt(payload.syncedAt)
       saveLastSyncedAt(payload.syncedAt)
+      if (payload.year === currentYearRef.current) {
+        setHasLegacyTabs(Boolean(payload.hasLegacyTabs))
+      }
       loadedYearsRef.current.add(payload.year)
       lastAutoSyncAtRef.current = Date.now()
 
@@ -305,6 +324,7 @@ export function useSheetLog() {
       }
 
       const targetYear = options?.year ?? currentYearRef.current
+      const includePrevYearTodos = targetYear === currentYearRef.current
       syncingRef.current = true
       setIsSyncing(true)
       setSyncError(null)
@@ -335,14 +355,21 @@ export function useSheetLog() {
 
         const payload =
           batch.length > 0
-            ? await pushBatchToServer(targetYear, batch)
-            : await pullYearFromServer(targetYear)
+            ? await pushBatchToServer(targetYear, batch, includePrevYearTodos)
+            : await pullYearFromServer(targetYear, includePrevYearTodos)
 
         applyServerPayload(payload, pushedVersions)
         succeeded = true
       } catch (err) {
         const classified = classifySyncError(err)
-        setSyncError(classified)
+        if (classified.kind === 'schema_mismatch') {
+          const match = classified.fileName?.match(/(\d{4})$/)
+          const errorYear = match ? Number(match[1]) : targetYear
+          setSyncError({ ...classified, year: errorYear })
+          queuedSyncRef.current = null
+        } else {
+          setSyncError(classified)
+        }
         if (classified.kind === 'auth_expired') {
           setUser(null)
           userRef.current = null
@@ -495,6 +522,7 @@ export function useSheetLog() {
       if (!cleanedBody) return
       maybeShowFirstLocalTip()
 
+      const entryYear = getYearFromDateString(input.date)
       const entry: DiaryEntry = {
         id: generateUuid(),
         type: 'diary',
@@ -504,9 +532,11 @@ export function useSheetLog() {
         mood: input.mood,
         tags: input.tags,
         body: cleanedBody,
-        year: getYearFromDateString(input.date),
+        year: entryYear,
         updatedAt: new Date().toISOString(),
         syncStatus: 'pending',
+        sheetYear: entryYear,
+        sheetTab: DIARY_SHEET_TITLE,
       }
 
       setDiary((prev) => sortDiaryEntriesDesc([entry, ...prev]))
@@ -518,35 +548,50 @@ export function useSheetLog() {
   const updateDiaryEntry = useCallback(
     async (
       id: string,
-      patch: { date: string; time: string; mood: MoodLevel; tags: string[]; body: string },
+      patch: {
+        date: string
+        time: string
+        mood: MoodLevel | null
+        tags: string[]
+        body: string
+        dateUnknown?: boolean
+      },
     ) => {
       const nowIso = new Date().toISOString()
-      const nextYear = getYearFromDateString(patch.date)
       const isConnected = Boolean(userRef.current)
 
       setDiary((prev) => {
         const existing = prev.find((d) => d.id === id)
         if (!existing) return prev
 
+        const dateUnknown = Boolean(patch.dateUnknown || !patch.date)
+        const existingYear = existing.sheetYear ?? existing.year
+        const nextYear = dateUnknown ? existingYear : getYearFromDateString(patch.date)
+
         // Cross-year edit while connected: mark old-year row deleted and create a fresh UUID in the new year
-        if (isConnected && existing.year !== nextYear) {
+        if (isConnected && existingYear !== nextYear) {
           const tombstone: DiaryEntry = {
             ...existing,
             updatedAt: nowIso,
             syncStatus: 'deleted',
+            sheetYear: existingYear,
+            sheetTab: existing.sheetTab ?? DIARY_SHEET_TITLE,
           }
           const movedEntry: DiaryEntry = {
             id: generateUuid(),
             type: 'diary',
-            date: patch.date,
-            time: patch.time,
-            weekday: getJapaneseWeekday(patch.date),
+            date: dateUnknown ? '' : patch.date,
+            time: dateUnknown ? '' : patch.time,
+            ...(dateUnknown ? { dateUnknown: true } : {}),
+            weekday: dateUnknown ? '' : getJapaneseWeekday(patch.date),
             mood: patch.mood,
             tags: patch.tags,
             body: patch.body.trim(),
             year: nextYear,
             updatedAt: nowIso,
             syncStatus: 'pending',
+            sheetYear: nextYear,
+            sheetTab: DIARY_SHEET_TITLE,
           }
           return sortDiaryEntriesDesc([
             movedEntry,
@@ -554,20 +599,28 @@ export function useSheetLog() {
           ])
         }
 
+        // Backfill a new UUID while keeping sheetRowNumber and originalBody so Worker safely updates the original empty-ID row
+        const nextId = existing.missingSheetId ? generateUuid() : existing.id
         return sortDiaryEntriesDesc(
           prev.map((d) =>
             d.id === id
               ? {
                   ...d,
-                  date: patch.date,
-                  time: patch.time,
-                  weekday: getJapaneseWeekday(patch.date),
+                  id: nextId,
+                  date: dateUnknown ? '' : patch.date,
+                  time: dateUnknown ? '' : patch.time,
+                  dateUnknown: dateUnknown || undefined,
+                  weekday: dateUnknown ? '' : getJapaneseWeekday(patch.date),
                   mood: patch.mood,
                   tags: patch.tags,
                   body: patch.body.trim(),
                   year: nextYear,
                   updatedAt: nowIso,
                   syncStatus: 'pending',
+                  sheetYear: existingYear,
+                  sheetTab: d.sheetTab ?? DIARY_SHEET_TITLE,
+                  missingSheetId: false,
+                  originalBody: d.originalBody ?? (d.missingSheetId ? d.body : undefined),
                 }
               : d,
           ),
@@ -601,6 +654,10 @@ export function useSheetLog() {
       if (!cleanedContent) return
       maybeShowFirstLocalTip()
 
+      const todoYear = input.createdAt
+        ? getYearFromDateString(input.createdAt)
+        : currentYearRef.current
+
       const todo: TodoItem = {
         id: generateUuid(),
         type: 'todo',
@@ -612,6 +669,8 @@ export function useSheetLog() {
         content: cleanedContent,
         updatedAt: new Date().toISOString(),
         syncStatus: 'pending',
+        sheetYear: todoYear,
+        sheetTab: TODO_SHEET_TITLE,
       }
 
       setTodos((prev) => [todo, ...prev])
@@ -630,23 +689,31 @@ export function useSheetLog() {
         tags: string[]
         content: string
       }>,
+      overrideNextId?: string,
     ) => {
       const nowIso = new Date().toISOString()
       setTodos((prev) =>
-        prev.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                status: patch.status ?? t.status,
-                priority: patch.priority !== undefined ? patch.priority : t.priority,
-                dueDate: patch.dueDate !== undefined ? patch.dueDate : t.dueDate,
-                tags: patch.tags ?? t.tags,
-                content: patch.content !== undefined ? patch.content.trim() : t.content,
-                updatedAt: nowIso,
-                syncStatus: 'pending',
-              }
-            : t,
-        ),
+        prev.map((t) => {
+          if (t.id !== id) return t
+          const nextId = overrideNextId ?? (t.missingSheetId ? generateUuid() : t.id)
+          return {
+            ...t,
+            id: nextId,
+            status: patch.status ?? t.status,
+            priority: patch.priority !== undefined ? patch.priority : t.priority,
+            dueDate: patch.dueDate !== undefined ? patch.dueDate : t.dueDate,
+            tags: patch.tags ?? t.tags,
+            content: patch.content !== undefined ? patch.content.trim() : t.content,
+            updatedAt: nowIso,
+            syncStatus: 'pending',
+            sheetYear:
+              t.sheetYear ??
+              (t.createdAt ? getYearFromDateString(t.createdAt) : currentYearRef.current),
+            sheetTab: t.sheetTab ?? TODO_SHEET_TITLE,
+            missingSheetId: false,
+            originalBody: t.originalBody ?? (t.missingSheetId ? t.content : undefined),
+          }
+        }),
       )
       scheduleDebouncedPush()
     },
@@ -654,13 +721,16 @@ export function useSheetLog() {
   )
 
   const toggleTodoStatus = useCallback(
-    async (id: string): Promise<{ previousStatus: TodoStatus; nextStatus: TodoStatus } | null> => {
+    async (
+      id: string,
+    ): Promise<{ nextId: string; previousStatus: TodoStatus; nextStatus: TodoStatus } | null> => {
       const target = todosRef.current.find((t) => t.id === id)
       if (!target) return null
       const previousStatus = target.status
       const nextStatus: TodoStatus = previousStatus === '完了' ? '未完了' : '完了'
-      await updateTodoItem(id, { status: nextStatus })
-      return { previousStatus, nextStatus }
+      const nextId = target.missingSheetId ? generateUuid() : target.id
+      await updateTodoItem(id, { status: nextStatus }, nextId)
+      return { nextId, previousStatus, nextStatus }
     },
     [updateTodoItem],
   )
@@ -684,7 +754,12 @@ export function useSheetLog() {
 
   const convertDiaryToTodo = useCallback(
     async (entry: DiaryEntry) => {
-      const createdAt = `${entry.date} ${entry.time}`
+      const createdAt =
+        entry.dateUnknown || !entry.date
+          ? getNowDateTime().createdAt
+          : entry.time
+            ? `${entry.date} ${entry.time}`
+            : entry.date
       await addTodoItem({
         createdAt,
         priority: null,
@@ -699,7 +774,10 @@ export function useSheetLog() {
 
   const convertTodoToDiary = useCallback(
     async (item: TodoItem) => {
-      const { date, time } = splitCreatedAt(item.createdAt)
+      const { date, time } =
+        item.dateUnknown || !item.createdAt
+          ? getNowDateTime()
+          : splitCreatedAt(item.createdAt)
       await addDiaryEntry({
         date,
         time,
@@ -879,6 +957,7 @@ export function useSheetLog() {
     setSyncError(null)
     setFirstRecordTipDismissed(false)
     setJustCreatedFirstLocal(false)
+    setHasLegacyTabs(false)
     loadedYearsRef.current.clear()
   }, [])
 
@@ -932,9 +1011,11 @@ export function useSheetLog() {
     clearSyncError: () => setSyncError(null),
     authNotice,
     clearAuthNotice: () => setAuthNotice(null),
+    hasLegacyTabs,
+    dismissLegacyTabsNotice: () => setHasLegacyTabs(false),
     showFirstRecordTip: justCreatedFirstLocal && !user && !firstRecordTipDismissed,
     dismissFirstRecordTip,
-    syncNow: () => syncWithServer(),
+    syncNow: (year?: number) => syncWithServer(year !== undefined ? { year } : undefined),
     loadYearIfConnected,
     connectGoogle,
     disconnectGoogle,

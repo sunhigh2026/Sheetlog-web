@@ -20,6 +20,7 @@ export interface DateTimePopoverProps {
   today?: string
   onChangeDate: (date: string) => void
   onChangeTime: (time: string) => void
+  onConfirm?: (date: string, time: string) => void
   onClose: () => void
   triggerRef?: RefObject<HTMLButtonElement | null>
 }
@@ -50,6 +51,7 @@ function DateTimePopoverBody({
   today: todayProp,
   onChangeDate,
   onChangeTime,
+  onConfirm,
   onClose,
   triggerRef,
 }: Omit<DateTimePopoverProps, 'open'>) {
@@ -216,7 +218,10 @@ function DateTimePopoverBody({
         </span>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            onConfirm?.(date, time)
+            onClose()
+          }}
           className="rounded-lg bg-[#232220] px-3 py-1 text-[12px] font-medium text-white transition-colors hover:bg-[#353431] focus:outline-none"
         >
           完了
@@ -233,6 +238,7 @@ export function DateTimePopover({
   today,
   onChangeDate,
   onChangeTime,
+  onConfirm,
   onClose,
   triggerRef,
 }: DateTimePopoverProps) {
@@ -244,6 +250,7 @@ export function DateTimePopover({
       today={today}
       onChangeDate={onChangeDate}
       onChangeTime={onChangeTime}
+      onConfirm={onConfirm}
       onClose={onClose}
       triggerRef={triggerRef}
     />

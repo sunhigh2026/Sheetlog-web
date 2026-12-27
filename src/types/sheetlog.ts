@@ -1,16 +1,19 @@
 import {
+  DIARY_SHEET_TITLE,
+  TODO_SHEET_TITLE,
   normalizeDueDate,
   normalizePriority,
   priorityToJa,
   type MoodLevel,
+  type SheetTabName,
   type SyncPriority,
   type SyncRecord,
   type SyncStatus,
   type TodoStatus,
 } from '../../shared/sync'
 
-export type { MoodLevel, SyncRecord, SyncStatus, TodoStatus }
-export { normalizeDueDate, normalizePriority, priorityToJa }
+export type { MoodLevel, SheetTabName, SyncRecord, SyncStatus, TodoStatus }
+export { DIARY_SHEET_TITLE, TODO_SHEET_TITLE, normalizeDueDate, normalizePriority, priorityToJa }
 
 export type TodoPriority = SyncPriority
 export type TodoSortKey = 'due' | 'priority' | 'created'
@@ -18,21 +21,28 @@ export type TodoSortKey = 'due' | 'priority' | 'created'
 export interface DiaryEntry {
   id: string
   type: 'diary'
-  date: string // YYYY-MM-DD
-  time: string // HH:mm
-  weekday: string // 月〜日
-  mood: MoodLevel
+  date: string // YYYY-MM-DD, or '' when dateUnknown is true
+  time: string // HH:mm, or '' when omitted / dateUnknown
+  dateUnknown?: boolean
+  weekday: string // 月〜日, or '' when dateUnknown is true
+  mood: MoodLevel | null
   tags: string[]
   body: string
   year: number
   updatedAt: string // ISO 8601
   syncStatus: SyncStatus
+  sheetYear?: number
+  sheetTab?: SheetTabName
+  sheetRowNumber?: number
+  missingSheetId?: boolean
+  originalBody?: string
 }
 
 export interface TodoItem {
   id: string
   type: 'todo'
-  createdAt: string // YYYY-MM-DD HH:mm
+  createdAt: string // YYYY-MM-DD HH:mm, YYYY-MM-DD, or '' when dateUnknown is true
+  dateUnknown?: boolean
   status: TodoStatus
   priority?: TodoPriority | null
   dueDate?: string | null // YYYY-MM-DD or null
@@ -40,6 +50,11 @@ export interface TodoItem {
   content: string
   updatedAt: string // ISO 8601
   syncStatus: SyncStatus
+  sheetYear?: number
+  sheetTab?: SheetTabName
+  sheetRowNumber?: number
+  missingSheetId?: boolean
+  originalBody?: string
 }
 
 export type HeaderSyncStatus = 'local' | 'syncing' | 'synced' | 'unsynced' | 'offline'
@@ -51,11 +66,16 @@ export type SyncErrorKind =
   | 'permission'
   | 'network'
   | 'auth_unavailable'
+  | 'schema_mismatch'
 
 export interface SyncError {
   kind: SyncErrorKind
   message: string
   detail?: string
+  spreadsheetUrl?: string | null
+  fileName?: string
+  tabName?: string
+  year?: number
 }
 
 export interface AuthUser {
@@ -80,8 +100,9 @@ export const MOOD_LIST: MoodMeta[] = [
   { level: 5, label: '最高' },
 ]
 
-export function getMoodLabel(level: MoodLevel): string {
-  return MOOD_LIST.find((m) => m.level === level)?.label ?? 'ふつう'
+export function getMoodLabel(level: MoodLevel | null | undefined): string {
+  if (level === null || level === undefined) return ''
+  return MOOD_LIST.find((m) => m.level === level)?.label ?? ''
 }
 
 export interface PriorityMeta {

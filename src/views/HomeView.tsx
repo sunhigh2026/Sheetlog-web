@@ -70,7 +70,7 @@ export function HomeView({
 }: HomeViewProps) {
   const todayTodos = useMemo(() => selectTodayTodos(todos, today), [todos, today])
   const todayDiary = useMemo(
-    () => diary.filter((entry) => entry.date === today),
+    () => diary.filter((entry) => !entry.dateUnknown && entry.date === today),
     [diary, today],
   )
 

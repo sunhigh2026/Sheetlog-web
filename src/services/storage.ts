@@ -1,4 +1,10 @@
 import {
+  DIARY_SHEET_TITLE,
+  TODO_SHEET_TITLE,
+  parseOptionalMood,
+  type SheetTabName,
+} from '../../shared/sync'
+import {
   DEFAULT_TAGS,
   normalizeDueDate,
   normalizePriority,
@@ -46,10 +52,50 @@ function normalizeSyncStatus(raw: unknown): SyncStatus {
   return 'pending'
 }
 
-function normalizeMood(raw: unknown): MoodLevel {
-  const n = Number(raw)
-  if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5) return n
-  return 3
+function normalizeOptionalMood(raw: unknown): MoodLevel | null {
+  if (raw === null || raw === undefined || raw === '') return null
+  return parseOptionalMood(raw)
+}
+
+function readSheetMeta(item: Record<string, unknown>): {
+  sheetYear?: number
+  sheetTab?: SheetTabName
+  sheetRowNumber?: number
+  missingSheetId?: boolean
+  originalBody?: string
+} {
+  const meta: {
+    sheetYear?: number
+    sheetTab?: SheetTabName
+    sheetRowNumber?: number
+    missingSheetId?: boolean
+    originalBody?: string
+  } = {}
+  if (
+    typeof item.sheetYear === 'number' &&
+    Number.isInteger(item.sheetYear) &&
+    item.sheetYear >= 1970 &&
+    item.sheetYear <= 2999
+  ) {
+    meta.sheetYear = item.sheetYear
+  }
+  if (item.sheetTab === DIARY_SHEET_TITLE || item.sheetTab === TODO_SHEET_TITLE) {
+    meta.sheetTab = item.sheetTab
+  }
+  if (
+    typeof item.sheetRowNumber === 'number' &&
+    Number.isInteger(item.sheetRowNumber) &&
+    item.sheetRowNumber >= 2
+  ) {
+    meta.sheetRowNumber = item.sheetRowNumber
+  }
+  if (item.missingSheetId === true) {
+    meta.missingSheetId = true
+  }
+  if (typeof item.originalBody === 'string') {
+    meta.originalBody = item.originalBody
+  }
+  return meta
 }
 
 export function loadCachedDiary(): DiaryEntry[] {
@@ -60,21 +106,42 @@ export function loadCachedDiary(): DiaryEntry[] {
   return rawList
     .filter((item) => item && typeof item === 'object')
     .map((item) => {
-      const date = String(item.date ?? '').trim() || nowIso.slice(0, 10)
-      const time = String(item.time ?? '').trim() || '00:00'
-      const rawTags = Array.isArray(item.tags) ? item.tags.map((t) => String(t).trim()).filter(Boolean) : []
+      const dateUnknown = item.dateUnknown === true
+      const rawDate = String(item.date ?? '').trim()
+      const date = dateUnknown ? '' : rawDate || nowIso.slice(0, 10)
+      const time = dateUnknown ? '' : String(item.time ?? '').trim()
+      const rawTags = Array.isArray(item.tags)
+        ? item.tags.map((t) => String(t).trim()).filter(Boolean)
+        : []
+      const meta = readSheetMeta(item)
+      const year =
+        meta.sheetYear ??
+        (typeof item.year === 'number' && Number.isInteger(item.year)
+          ? item.year
+          : date
+            ? getYearFromDateString(date)
+            : Number(nowIso.slice(0, 4)))
+
       return {
         id: typeof item.id === 'string' && item.id ? item.id : generateUuid(),
         type: 'diary' as const,
         date,
         time,
-        weekday: typeof item.weekday === 'string' && item.weekday ? item.weekday : getJapaneseWeekday(date),
-        mood: normalizeMood(item.mood),
+        ...(dateUnknown ? { dateUnknown: true } : {}),
+        weekday: dateUnknown
+          ? ''
+          : typeof item.weekday === 'string' && item.weekday
+            ? item.weekday
+            : date
+              ? getJapaneseWeekday(date)
+              : '',
+        mood: normalizeOptionalMood(item.mood),
         tags: rawTags,
         body: String(item.body ?? ''),
-        year: getYearFromDateString(date),
+        year,
         updatedAt: typeof item.updatedAt === 'string' && item.updatedAt ? item.updatedAt : nowIso,
         syncStatus: normalizeSyncStatus(item.syncStatus ?? item.syncState),
+        ...meta,
       }
     })
 }
@@ -99,13 +166,19 @@ export function loadCachedTodos(): TodoItem[] {
   return rawList
     .filter((item) => item && typeof item === 'object')
     .map((item) => {
-      const createdAt = String(item.createdAt ?? '').trim() || `${nowIso.slice(0, 10)} 00:00`
+      const dateUnknown = item.dateUnknown === true
+      const rawCreatedAt = String(item.createdAt ?? '').trim()
+      const createdAt = dateUnknown ? '' : rawCreatedAt || `${nowIso.slice(0, 10)} 00:00`
       const status: TodoStatus = item.status === '完了' ? '完了' : '未完了'
-      const rawTags = Array.isArray(item.tags) ? item.tags.map((t) => String(t).trim()).filter(Boolean) : []
+      const rawTags = Array.isArray(item.tags)
+        ? item.tags.map((t) => String(t).trim()).filter(Boolean)
+        : []
+      const meta = readSheetMeta(item)
       return {
         id: typeof item.id === 'string' && item.id ? item.id : generateUuid(),
         type: 'todo' as const,
         createdAt,
+        ...(dateUnknown ? { dateUnknown: true } : {}),
         status,
         // Automatically migrate legacy must: true / 'Must' -> 'high'
         priority: normalizePriority(item.priority, item.must),
@@ -114,6 +187,7 @@ export function loadCachedTodos(): TodoItem[] {
         content: String(item.content ?? ''),
         updatedAt: typeof item.updatedAt === 'string' && item.updatedAt ? item.updatedAt : nowIso,
         syncStatus: normalizeSyncStatus(item.syncStatus ?? item.syncState),
+        ...meta,
       }
     })
 }

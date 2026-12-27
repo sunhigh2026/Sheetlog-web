@@ -6,6 +6,16 @@ export interface PushedRecordVersion {
   syncStatus: SyncStatus
 }
 
+function getDiarySheetYear(d: DiaryEntry): number {
+  return d.sheetYear ?? d.year
+}
+
+function getTodoSheetYear(t: TodoItem, fallbackYear: number): number {
+  if (t.sheetYear !== undefined) return t.sheetYear
+  if (t.createdAt) return getYearFromDateString(t.createdAt, fallbackYear)
+  return fallbackYear
+}
+
 /**
  * Returns IDs of records that remain dirty after a push batch completes:
  * - Never included in the pushed batch, OR
@@ -41,7 +51,7 @@ export function mergeYearDiary(
 ): DiaryEntry[] {
   const otherYears: DiaryEntry[] = []
   for (const d of current) {
-    if (d.year === year) continue
+    if (getDiarySheetYear(d) === year) continue
     if (pushedVersions.has(d.id) && !stillPendingIds.has(d.id)) {
       if (d.syncStatus === 'deleted') continue
       if (d.syncStatus === 'pending') {
@@ -53,7 +63,7 @@ export function mergeYearDiary(
   }
 
   const localPendingSameYear = current.filter(
-    (d) => d.year === year && stillPendingIds.has(d.id),
+    (d) => getDiarySheetYear(d) === year && stillPendingIds.has(d.id),
   )
   const remoteWithoutOverridden = remoteDiary.filter((d) => !stillPendingIds.has(d.id))
   return sortDiaryEntriesDesc([
@@ -64,7 +74,8 @@ export function mergeYearDiary(
 }
 
 /**
- * Merge server rows for a target year with local ToDo state using the same version-checked rules.
+ * Merge server rows for a target year (and optional previous-year incomplete ToDos)
+ * with local ToDo state using version-checked rules.
  */
 export function mergeYearTodos(
   current: TodoItem[],
@@ -72,23 +83,53 @@ export function mergeYearTodos(
   remoteTodos: TodoItem[],
   pushedVersions: Map<string, PushedRecordVersion>,
   stillPendingIds: Set<string>,
+  prevYear?: number,
+  remotePrevIncompleteTodos?: TodoItem[],
 ): TodoItem[] {
   const otherYears: TodoItem[] = []
+  const handlePrevYear = prevYear !== undefined && remotePrevIncompleteTodos !== undefined
+
   for (const t of current) {
-    if (getYearFromDateString(t.createdAt) === year) continue
-    if (pushedVersions.has(t.id) && !stillPendingIds.has(t.id)) {
-      if (t.syncStatus === 'deleted') continue
-      if (t.syncStatus === 'pending') {
-        otherYears.push({ ...t, syncStatus: 'synced' })
-        continue
+    const tYear = getTodoSheetYear(t, year)
+    if (tYear === year) continue
+
+    const isPushedClean = pushedVersions.has(t.id) && !stillPendingIds.has(t.id)
+    if (isPushedClean && t.syncStatus === 'deleted') {
+      continue
+    }
+
+    if (handlePrevYear && tYear === prevYear) {
+      // Preserve local dirty/unpushed prev-year ToDos and completed items already loaded locally;
+      // refresh incomplete items authoritatively from the server's prevYearIncompleteTodos.
+      if (stillPendingIds.has(t.id)) {
+        otherYears.push(t)
+      } else if (t.status === '完了') {
+        otherYears.push(isPushedClean && t.syncStatus === 'pending' ? { ...t, syncStatus: 'synced' } : t)
       }
+      continue
+    }
+
+    if (isPushedClean && t.syncStatus === 'pending') {
+      otherYears.push({ ...t, syncStatus: 'synced' })
+      continue
     }
     otherYears.push(t)
   }
 
+  const prevYearMerged: TodoItem[] = handlePrevYear
+    ? remotePrevIncompleteTodos.filter((t) => {
+        if (stillPendingIds.has(t.id)) return false
+        // Do not resurrect a prev-year item that was just completed locally
+        const localCompleted = current.find(
+          (c) => c.id === t.id && c.status === '完了' && !stillPendingIds.has(c.id),
+        )
+        return !localCompleted
+      })
+    : []
+
   const localPendingSameYear = current.filter(
-    (t) => getYearFromDateString(t.createdAt) === year && stillPendingIds.has(t.id),
+    (t) => getTodoSheetYear(t, year) === year && stillPendingIds.has(t.id),
   )
   const remoteWithoutOverridden = remoteTodos.filter((t) => !stillPendingIds.has(t.id))
-  return [...localPendingSameYear, ...remoteWithoutOverridden, ...otherYears]
+  return [...localPendingSameYear, ...remoteWithoutOverridden, ...prevYearMerged, ...otherYears]
 }

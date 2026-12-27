@@ -18,9 +18,10 @@ interface EditDiaryModalProps {
   onSave: (patch: {
     date: string
     time: string
-    mood: MoodLevel
+    mood: MoodLevel | null
     tags: string[]
     body: string
+    dateUnknown?: boolean
   }) => Promise<void>
   onDelete: (id: string) => void
   onConvertToTodo: (entry: DiaryEntry) => Promise<void>
@@ -36,11 +37,12 @@ export function EditDiaryModal({
   onConvertToTodo,
   onClose,
 }: EditDiaryModalProps) {
-  const [date, setDate] = useState(entry.date)
-  const [time, setTime] = useState(entry.time)
+  const [dateUnknown, setDateUnknown] = useState(Boolean(entry.dateUnknown || !entry.date))
+  const [date, setDate] = useState(entry.date || today)
+  const [time, setTime] = useState(entry.time || '09:00')
   const [datePopoverOpen, setDatePopoverOpen] = useState(false)
   const dateTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const [mood, setMood] = useState<MoodLevel>(entry.mood)
+  const [mood, setMood] = useState<MoodLevel | null>(entry.mood ?? null)
   const [tags, setTags] = useState<string[]>(entry.tags)
   const [body, setBody] = useState(entry.body)
   const [saving, setSaving] = useState(false)
@@ -65,7 +67,14 @@ export function EditDiaryModal({
     if (!body.trim() || saving) return
     setSaving(true)
     try {
-      await onSave({ date, time, mood, tags, body: body.trim() })
+      await onSave({
+        date: dateUnknown ? '' : date,
+        time: dateUnknown ? '' : time,
+        dateUnknown,
+        mood,
+        tags,
+        body: body.trim(),
+      })
       onClose()
     } finally {
       setSaving(false)
@@ -78,8 +87,9 @@ export function EditDiaryModal({
     try {
       await onConvertToTodo({
         ...entry,
-        date,
-        time,
+        date: dateUnknown ? '' : date,
+        time: dateUnknown ? '' : time,
+        dateUnknown: dateUnknown || undefined,
         mood,
         tags,
         body: body.trim() || entry.body,
@@ -129,7 +139,9 @@ export function EditDiaryModal({
               <path d="M8 3.5V6.5M16 3.5V6.5M3.5 10h17" />
             </svg>
             <span className="tabular-nums">
-              {formatSlashDate(date)} {time}
+              {dateUnknown
+                ? '日付未設定（タップして日時を設定）'
+                : `${formatSlashDate(date)} ${time}`}
             </span>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={`text-[#A5A29A] transition-transform ${datePopoverOpen ? 'rotate-180' : ''}`}>
               <path d="m6 9 6 6 6-6" />
@@ -142,8 +154,19 @@ export function EditDiaryModal({
             time={time}
             today={today}
             triggerRef={dateTriggerRef}
-            onChangeDate={setDate}
-            onChangeTime={setTime}
+            onChangeDate={(nextDate) => {
+              setDateUnknown(false)
+              setDate(nextDate)
+            }}
+            onChangeTime={(nextTime) => {
+              setDateUnknown(false)
+              setTime(nextTime)
+            }}
+            onConfirm={(confirmedDate, confirmedTime) => {
+              setDateUnknown(false)
+              setDate(confirmedDate)
+              setTime(confirmedTime)
+            }}
             onClose={() => setDatePopoverOpen(false)}
           />
         </div>
@@ -163,7 +186,8 @@ export function EditDiaryModal({
               <button
                 key={m.level}
                 type="button"
-                onClick={() => setMood(m.level)}
+                aria-pressed={selected}
+                onClick={() => setMood(selected ? null : m.level)}
                 className={`flex flex-col items-center gap-1 rounded-2xl py-2 text-[10.5px] transition-colors ${
                   selected
                     ? m.level === 5

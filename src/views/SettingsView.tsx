@@ -25,7 +25,7 @@ interface SettingsViewProps {
   onDeleteTag: (tag: string) => void
   onConnectGoogle: () => void
   onDisconnectGoogle: () => Promise<void>
-  onSyncNow: () => Promise<boolean>
+  onSyncNow: (year?: number) => Promise<boolean>
   onClearError: () => void
   onNavigate: (route: AppRoute) => void
 }
@@ -153,6 +153,7 @@ export function SettingsView({
                 {syncError.kind === 'permission' && '権限の再確認が必要です'}
                 {syncError.kind === 'auth_unavailable' && '連携設定の準備が必要です'}
                 {syncError.kind === 'network' && '一時的に通信できませんでした'}
+                {syncError.kind === 'schema_mismatch' && 'スプレッドシートの列構成が変更されています'}
               </p>
               <p className="mt-1 text-[12.5px]">{syncError.message}</p>
             </div>
@@ -173,6 +174,29 @@ export function SettingsView({
             >
               Googleアカウントを再連携する
             </button>
+          )}
+          {syncError.kind === 'schema_mismatch' && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {(syncError.spreadsheetUrl || spreadsheetUrl) && (
+                <a
+                  href={syncError.spreadsheetUrl || spreadsheetUrl || '#'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-[10px] bg-[#232220] px-3.5 py-1.5 text-[12px] font-medium text-white hover:bg-[#353431]"
+                >
+                  <SheetLineIcon />
+                  <span>スプレッドシートを開く ↗</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => void onSyncNow(syncError.year)}
+                disabled={isSyncing}
+                className="rounded-[10px] border border-[#D8C2B3] bg-white px-3 py-1.5 text-[12px] font-medium text-[#7B4526] hover:bg-[#FAF5F1] disabled:opacity-60"
+              >
+                {isSyncing ? '確認中…' : '再確認して同期'}
+              </button>
+            </div>
           )}
         </div>
       )}

@@ -104,9 +104,11 @@ export function getJapaneseWeekday(dateStr: string): string {
   return WEEKDAYS_JA[dt.getDay()] ?? ''
 }
 
-export function getYearFromDateString(dateStr: string): number {
+export function getYearFromDateString(dateStr: string, fallbackYear?: number): number {
   const year = Number(dateStr.slice(0, 4))
-  return Number.isFinite(year) && year >= 1970 && year <= 2999 ? year : new Date().getFullYear()
+  return Number.isFinite(year) && year >= 1970 && year <= 2999
+    ? year
+    : (fallbackYear ?? new Date().getFullYear())
 }
 
 export function formatDisplayDate(dateStr: string, includeYear = false): string {
@@ -192,8 +194,10 @@ export function sortTodoItems(
   today = getTodayDateString(),
 ): TodoItem[] {
   return [...items].sort((a, b) => {
+    const aCreated = a.createdAt || ''
+    const bCreated = b.createdAt || ''
     if (sortKey === 'created') {
-      return b.createdAt.localeCompare(a.createdAt)
+      return bCreated.localeCompare(aCreated)
     }
 
     if (sortKey === 'priority') {
@@ -202,7 +206,7 @@ export function sortTodoItems(
       const aDue = a.dueDate ?? '9999-12-31'
       const bDue = b.dueDate ?? '9999-12-31'
       if (aDue !== bDue) return aDue.localeCompare(bDue)
-      return b.createdAt.localeCompare(a.createdAt)
+      return bCreated.localeCompare(aCreated)
     }
 
     // sortKey === 'due': overdue -> today -> future asc -> none; tie-break priority high->low->none
@@ -213,7 +217,7 @@ export function sortTodoItems(
     }
     const pDiff = priorityRank(a.priority) - priorityRank(b.priority)
     if (pDiff !== 0) return pDiff
-    return b.createdAt.localeCompare(a.createdAt)
+    return bCreated.localeCompare(aCreated)
   })
 }
 
@@ -224,7 +228,7 @@ export function selectTodayTodos(todos: TodoItem[], today = getTodayDateString()
 
     const isDueTodayOrOverdue = Boolean(todo.dueDate && todo.dueDate <= today)
     const isHighPriority = todo.priority === 'high'
-    const isCreatedToday = todo.createdAt.startsWith(today)
+    const isCreatedToday = Boolean(todo.createdAt && todo.createdAt.startsWith(today))
 
     return isDueTodayOrOverdue || isHighPriority || isCreatedToday
   })
@@ -234,26 +238,42 @@ export function selectTodayTodos(todos: TodoItem[], today = getTodayDateString()
 
 export function sortDiaryEntriesDesc(entries: DiaryEntry[]): DiaryEntry[] {
   return [...entries].sort((a, b) => {
-    const dateCmp = b.date.localeCompare(a.date)
-    if (dateCmp !== 0) return dateCmp
-    const timeCmp = b.time.localeCompare(a.time)
-    if (timeCmp !== 0) return timeCmp
+    const aUnknown = Boolean(a.dateUnknown || !a.date)
+    const bUnknown = Boolean(b.dateUnknown || !b.date)
+    if (aUnknown !== bUnknown) return aUnknown ? 1 : -1
+    if (!aUnknown && !bUnknown) {
+      const dateCmp = b.date.localeCompare(a.date)
+      if (dateCmp !== 0) return dateCmp
+      const timeCmp = (b.time || '').localeCompare(a.time || '')
+      if (timeCmp !== 0) return timeCmp
+    }
     return b.updatedAt.localeCompare(a.updatedAt)
   })
 }
 
 export function formatDiariesForAi(entries: DiaryEntry[], scopeLabel: string): string {
   const ordered = [...entries].sort((a, b) => {
-    const dateCmp = a.date.localeCompare(b.date)
+    const aUnknown = Boolean(a.dateUnknown || !a.date)
+    const bUnknown = Boolean(b.dateUnknown || !b.date)
+    if (aUnknown !== bUnknown) return aUnknown ? 1 : -1
+    const dateCmp = (a.date || '').localeCompare(b.date || '')
     if (dateCmp !== 0) return dateCmp
-    return a.time.localeCompare(b.time)
+    return (a.time || '').localeCompare(b.time || '')
   })
 
   const header = `# SheetLog 日記まとめ（${scopeLabel}・${ordered.length}件）`
   const blocks = ordered.map((e) => {
+    const heading =
+      e.dateUnknown || !e.date
+        ? '## 日付不明'
+        : `## ${e.date}（${e.weekday}）${e.time ? e.time : ''}`
+    const moodPart =
+      e.mood !== null && e.mood !== undefined
+        ? `気分: ${getMoodLabel(e.mood)}（${e.mood}/5）`
+        : null
     const meta = [
-      `## ${e.date}（${e.weekday}）${e.time}`,
-      `気分: ${getMoodLabel(e.mood)}（${e.mood}/5）`,
+      heading,
+      moodPart,
       e.tags.length > 0 ? `タグ: ${e.tags.map((t) => `#${t}`).join(' ')}` : null,
     ]
       .filter(Boolean)

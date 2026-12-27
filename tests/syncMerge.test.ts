@@ -134,4 +134,80 @@ describe('syncMerge', () => {
     expect(merged.find((t) => t.id === 't-old')?.syncStatus).toBe('synced')
     expect(merged.find((t) => t.id === 't-cur')?.content).toBe('updated mid-flight')
   })
+
+  it('merges previous-year incomplete ToDos without resurrecting locally completed items', () => {
+    const pushed = new Map<string, PushedRecordVersion>()
+    const current = [
+      makeTodo({
+        id: 'prev-completed-locally',
+        createdAt: '2026-12-30 09:00',
+        sheetYear: 2026,
+        status: '完了',
+        syncStatus: 'synced',
+      }),
+      makeTodo({
+        id: 'prev-removed-remotely',
+        createdAt: '2026-12-28 09:00',
+        sheetYear: 2026,
+        status: '未完了',
+        syncStatus: 'synced',
+      }),
+    ]
+    const remotePrevIncomplete = [
+      makeTodo({
+        id: 'prev-open-remote',
+        createdAt: '2026-12-31 10:00',
+        sheetYear: 2026,
+        status: '未完了',
+        syncStatus: 'synced',
+      }),
+      makeTodo({
+        id: 'prev-completed-locally',
+        createdAt: '2026-12-30 09:00',
+        sheetYear: 2026,
+        status: '未完了',
+        syncStatus: 'synced',
+      }),
+    ]
+
+    const merged = mergeYearTodos(
+      current,
+      2027,
+      [],
+      pushed,
+      new Set(),
+      2026,
+      remotePrevIncomplete,
+    )
+    expect(merged.map((t) => t.id).sort()).toEqual([
+      'prev-completed-locally',
+      'prev-open-remote',
+    ])
+    expect(merged.find((t) => t.id === 'prev-completed-locally')?.status).toBe('完了')
+  })
+
+  it('scopes dateUnknown diary records by sheetYear during merge', () => {
+    const current = [
+      makeDiary({
+        id: 'u-2025',
+        date: '',
+        time: '',
+        dateUnknown: true,
+        year: 2025,
+        sheetYear: 2025,
+        syncStatus: 'synced',
+      }),
+      makeDiary({
+        id: 'u-2026-stale',
+        date: '',
+        time: '',
+        dateUnknown: true,
+        year: 2026,
+        sheetYear: 2026,
+        syncStatus: 'synced',
+      }),
+    ]
+    const merged = mergeYearDiary(current, 2026, [], new Map(), new Set())
+    expect(merged.map((d) => d.id)).toEqual(['u-2025'])
+  })
 })

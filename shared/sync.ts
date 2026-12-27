@@ -6,28 +6,48 @@ export type TodoStatus = '未完了' | '完了'
 
 export type SyncPriority = 'high' | 'medium' | 'low'
 
+export const DIARY_SHEET_TITLE = '日記'
+export const TODO_SHEET_TITLE = 'ToDo'
+export type SheetTabName = typeof DIARY_SHEET_TITLE | typeof TODO_SHEET_TITLE
+
+export const DIARY_HEADERS = ['ID', '日時', '本文', 'タグ', '気分'] as const
+export const TODO_HEADERS = ['ID', '作成日時', '本文', 'タグ', '状態', '期限', '優先度'] as const
+export const SHEET_PROTECTION_DESCRIPTION =
+  'SheetLog同期用シートです。列の削除や並び替えはせず、集計は別タブで行ってください。'
+
 /**
- * Unified A-H spreadsheet record exchanged with Cloudflare Workers `/api/sync/*`.
- * Columns: A=ID, B=日時, C=種別, D=本文, E=タグ, F=気分・状態, G=期限, H=優先度
+ * Unified record exchanged with Cloudflare Workers `/api/sync/*`.
+ * - `日記` tab (A-E): ID / 日時 / 本文 / タグ / 気分
+ * - `ToDo` tab (A-G): ID / 作成日時 / 本文 / タグ / 状態 / 期限 / 優先度
  */
 export interface SyncRecord {
   id: string
   type: 'diary' | 'todo'
-  date: string // YYYY-MM-DD
-  time: string // HH:mm
+  date: string // YYYY-MM-DD, or '' when dateUnknown is true
+  time: string // HH:mm, or '' when omitted / dateUnknown
+  dateUnknown?: boolean
   body: string
   tags: string[]
-  mood?: MoodLevel
+  mood?: MoodLevel | null
   status?: TodoStatus
   dueDate?: string | null
   priority?: SyncPriority | null
   updatedAt: string // ISO 8601
   syncStatus: SyncStatus
+  sheetYear?: number
+  sheetTab?: SheetTabName
+  sheetRowNumber?: number
+  missingSheetId?: boolean
+  originalBody?: string
 }
 
 export interface PullYearResponse {
   year: number
+  availableYears: number[]
   records: SyncRecord[]
+  prevYear?: number
+  prevYearIncompleteTodos?: SyncRecord[]
+  hasLegacyTabs?: boolean
   spreadsheetId: string | null
   spreadsheetUrl: string | null
   folderId: string | null
@@ -73,6 +93,23 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
 }
 
 /**
+ * Strict row-1 schema validator: requires all expected columns to match name and order.
+ */
+export function validateTabHeader(headerRow: unknown[], expected: readonly string[]): boolean {
+  if (headerRow.length < expected.length) return false
+  for (let i = 0; i < expected.length; i += 1) {
+    if (String(headerRow[i] ?? '').trim() !== expected[i]) {
+      return false
+    }
+  }
+  return true
+}
+
+export function isRowEmpty(row: unknown[]): boolean {
+  return row.every((cell) => String(cell ?? '').trim() === '')
+}
+
+/**
  * Normalize due date strings (`YYYY-MM-DD`, `YYYY/M/D`, `YYYY年M月D日`).
  * Returns `null` for empty/none placeholders or ANY unparseable value.
  */
@@ -93,10 +130,66 @@ export function normalizeDueDate(raw: unknown): string | null {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-export function parseMood(raw: unknown): MoodLevel {
-  const n = Number(raw)
+/**
+ * Parse optional mood cell. Empty or unparseable values stay `null` (never defaulted to 3).
+ */
+export function parseOptionalMood(raw: unknown): MoodLevel | null {
+  if (raw === null || raw === undefined) return null
+  const s = String(raw).trim()
+  if (!s) return null
+  const n = Number(s)
   if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5) return n
-  return 3
+  if (s === 'つらい') return 1
+  if (s === 'いまいち') return 2
+  if (s === 'ふつう') return 3
+  if (s === 'よい') return 4
+  if (s === '最高') return 5
+  return null
+}
+
+/**
+ * Parse optional date/time cell. Empty or invalid values return `dateUnknown: true`
+ * with empty `date` and `time` instead of fabricating placeholder dates like Jan 1 00:00.
+ */
+export function parseOptionalDateTime(raw: unknown): {
+  date: string
+  time: string
+  dateUnknown: boolean
+} {
+  const s = String(raw ?? '').trim()
+  if (!s) {
+    return { date: '', time: '', dateUnknown: true }
+  }
+  const match =
+    s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{1,2})(?::\d{1,2})?)?$/) ??
+    s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日(?:\s+(\d{1,2}):(\d{1,2})(?::\d{1,2})?)?$/)
+  if (!match) {
+    return { date: '', time: '', dateUnknown: true }
+  }
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (!isValidCalendarDate(year, month, day)) {
+    return { date: '', time: '', dateUnknown: true }
+  }
+
+  const date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  if (match[4] === undefined || match[5] === undefined) {
+    return { date, time: '', dateUnknown: false }
+  }
+
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return { date: '', time: '', dateUnknown: true }
+  }
+
+  return {
+    date,
+    time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+    dateUnknown: false,
+  }
 }
 
 export function parseTags(raw: unknown): string[] {
@@ -105,25 +198,6 @@ export function parseTags(raw: unknown): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-}
-
-export function parseDateTime(raw: unknown, fallbackYear: number): { date: string; time: string } {
-  const s = String(raw ?? '').trim()
-  const match = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2}))?/)
-  if (match) {
-    const year = Number(match[1])
-    const month = Number(match[2])
-    const day = Number(match[3])
-    if (isValidCalendarDate(year, month, day)) {
-      const hour = Math.max(0, Math.min(23, Number(match[4] ?? 0)))
-      const minute = Math.max(0, Math.min(59, Number(match[5] ?? 0)))
-      return {
-        date: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-        time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
-      }
-    }
-  }
-  return { date: `${fallbackYear}-01-01`, time: '00:00' }
 }
 
 export function getYearFromDateString(dateStr: string, fallbackYear?: number): number {
@@ -141,7 +215,8 @@ function isStrictDateString(raw: unknown): raw is string {
   return isValidCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))
 }
 
-function isStrictTimeString(raw: unknown): raw is string {
+function isStrictTimeOrEmptyString(raw: unknown): raw is string {
+  if (raw === '') return true
   if (typeof raw !== 'string') return false
   const match = raw.match(/^(\d{2}):(\d{2})$/)
   if (!match) return false
@@ -159,8 +234,15 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
   if (!id || id.length > MAX_ID_LENGTH) return null
 
   if (r.type !== 'diary' && r.type !== 'todo') return null
-  if (!isStrictDateString(r.date)) return null
-  if (!isStrictTimeString(r.time)) return null
+
+  const dateUnknown = r.dateUnknown === true
+  if (dateUnknown) {
+    if (r.date !== '' || r.time !== '') return null
+  } else {
+    if (!isStrictDateString(r.date)) return null
+    if (!isStrictTimeOrEmptyString(r.time)) return null
+  }
+
   if (typeof r.body !== 'string' || r.body.length > MAX_BODY_LENGTH) return null
 
   if (!Array.isArray(r.tags) || r.tags.length > MAX_TAGS_COUNT) return null
@@ -184,6 +266,57 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
     return null
   }
 
+  let sheetYear: number | undefined
+  if (r.sheetYear !== undefined) {
+    if (
+      typeof r.sheetYear !== 'number' ||
+      !Number.isInteger(r.sheetYear) ||
+      r.sheetYear < 1970 ||
+      r.sheetYear > 2999
+    ) {
+      return null
+    }
+    sheetYear = r.sheetYear
+  }
+
+  let sheetTab: SheetTabName | undefined
+  if (r.sheetTab !== undefined) {
+    if (r.sheetTab !== DIARY_SHEET_TITLE && r.sheetTab !== TODO_SHEET_TITLE) {
+      return null
+    }
+    sheetTab = r.sheetTab
+  }
+
+  let sheetRowNumber: number | undefined
+  if (r.sheetRowNumber !== undefined) {
+    if (
+      typeof r.sheetRowNumber !== 'number' ||
+      !Number.isInteger(r.sheetRowNumber) ||
+      r.sheetRowNumber < 2
+    ) {
+      return null
+    }
+    sheetRowNumber = r.sheetRowNumber
+  }
+
+  const missingSheetId = r.missingSheetId === true ? true : undefined
+
+  let originalBody: string | undefined
+  if (r.originalBody !== undefined) {
+    if (typeof r.originalBody !== 'string' || r.originalBody.length > MAX_BODY_LENGTH) {
+      return null
+    }
+    originalBody = r.originalBody
+  }
+
+  const meta = {
+    ...(sheetYear !== undefined ? { sheetYear } : {}),
+    ...(sheetTab !== undefined ? { sheetTab } : {}),
+    ...(sheetRowNumber !== undefined ? { sheetRowNumber } : {}),
+    ...(missingSheetId ? { missingSheetId } : {}),
+    ...(originalBody !== undefined ? { originalBody } : {}),
+  }
+
   if (r.type === 'todo') {
     const status: TodoStatus = r.status === '完了' ? '完了' : '未完了'
     return {
@@ -191,6 +324,7 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
       type: 'todo',
       date: r.date,
       time: r.time,
+      ...(dateUnknown ? { dateUnknown: true } : {}),
       body: r.body,
       tags,
       status,
@@ -198,7 +332,17 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
       priority: normalizePriority(r.priority),
       updatedAt: r.updatedAt,
       syncStatus: r.syncStatus,
+      ...meta,
     }
+  }
+
+  let mood: MoodLevel | null = null
+  if (r.mood === null || r.mood === undefined) {
+    mood = null
+  } else if (r.mood === 1 || r.mood === 2 || r.mood === 3 || r.mood === 4 || r.mood === 5) {
+    mood = r.mood
+  } else {
+    return null
   }
 
   return {
@@ -206,12 +350,14 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
     type: 'diary',
     date: r.date,
     time: r.time,
+    ...(dateUnknown ? { dateUnknown: true } : {}),
     body: r.body,
     tags,
-    mood: parseMood(r.mood),
+    mood,
     dueDate: null,
     priority: null,
     updatedAt: r.updatedAt,
     syncStatus: r.syncStatus,
+    ...meta,
   }
 }

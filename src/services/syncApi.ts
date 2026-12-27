@@ -18,7 +18,11 @@ export interface AuthMeResponse {
 
 export interface PullYearPayload {
   year: number
+  availableYears?: number[]
   records: SyncRecord[]
+  prevYear?: number
+  prevYearIncompleteTodos?: SyncRecord[]
+  hasLegacyTabs?: boolean
   spreadsheetId: string | null
   spreadsheetUrl: string | null
   folderId: string | null
@@ -34,16 +38,33 @@ export function hasAuthHintCookie(): boolean {
 export class SyncApiError extends Error {
   readonly kind: SyncErrorKind
   readonly status?: number
+  readonly spreadsheetUrl?: string | null
+  readonly fileName?: string
+  readonly tabName?: string
 
-  constructor(kind: SyncErrorKind, message: string, status?: number) {
+  constructor(
+    kind: SyncErrorKind,
+    message: string,
+    status?: number,
+    meta?: { spreadsheetUrl?: string | null; fileName?: string; tabName?: string },
+  ) {
     super(message)
     this.name = 'SyncApiError'
     this.kind = kind
     this.status = status
+    this.spreadsheetUrl = meta?.spreadsheetUrl
+    this.fileName = meta?.fileName
+    this.tabName = meta?.tabName
   }
 
   toSyncError(): SyncError {
-    return { kind: this.kind, message: this.message }
+    return {
+      kind: this.kind,
+      message: this.message,
+      ...(this.spreadsheetUrl !== undefined ? { spreadsheetUrl: this.spreadsheetUrl } : {}),
+      ...(this.fileName ? { fileName: this.fileName } : {}),
+      ...(this.tabName ? { tabName: this.tabName } : {}),
+    }
   }
 }
 
@@ -61,7 +82,21 @@ export function classifySyncError(err: unknown): SyncError {
   }
 }
 
-function mapErrorStatus(status: number, code?: string, serverMessage?: string): SyncApiError {
+function mapErrorStatus(
+  status: number,
+  code?: string,
+  serverMessage?: string,
+  meta?: { spreadsheetUrl?: string | null; fileName?: string; tabName?: string },
+): SyncApiError {
+  if (code === 'SCHEMA_MISMATCH') {
+    return new SyncApiError(
+      'schema_mismatch',
+      serverMessage ||
+        'スプレッドシートの列構成が変更されているため同期を一時停止しました。元の列構成へ戻してください。',
+      status,
+      meta,
+    )
+  }
   if (status === 401 || code === 'expired' || code === 'auth_expired' || code === 'missing') {
     return new SyncApiError(
       'auth_expired',
@@ -150,7 +185,18 @@ export async function logoutGoogleSession(): Promise<void> {
   }
 }
 
-export async function pullYearFromServer(year: number): Promise<PullYearPayload> {
+interface SyncErrorResponseBody {
+  error?: string
+  message?: string
+  spreadsheetUrl?: string | null
+  fileName?: string
+  tabName?: string
+}
+
+export async function pullYearFromServer(
+  year: number,
+  includePrevYearTodos = false,
+): Promise<PullYearPayload> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new SyncApiError(
       'offline',
@@ -158,9 +204,14 @@ export async function pullYearFromServer(year: number): Promise<PullYearPayload>
     )
   }
 
+  const query = new URLSearchParams({ year: String(year) })
+  if (includePrevYearTodos) {
+    query.set('includePrevYearTodos', '1')
+  }
+
   let res: Response
   try {
-    res = await fetch(`/api/sync/pull?year=${encodeURIComponent(String(year))}`, {
+    res = await fetch(`/api/sync/pull?${query.toString()}`, {
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -172,13 +223,14 @@ export async function pullYearFromServer(year: number): Promise<PullYearPayload>
     )
   }
 
-  const data = (await res.json().catch(() => ({}))) as PullYearPayload & {
-    error?: string
-    message?: string
-  }
+  const data = (await res.json().catch(() => ({}))) as PullYearPayload & SyncErrorResponseBody
 
   if (!res.ok) {
-    throw mapErrorStatus(res.status, data.error, data.message)
+    throw mapErrorStatus(res.status, data.error, data.message, {
+      spreadsheetUrl: data.spreadsheetUrl,
+      fileName: data.fileName,
+      tabName: data.tabName,
+    })
   }
   return data
 }
@@ -186,6 +238,7 @@ export async function pullYearFromServer(year: number): Promise<PullYearPayload>
 export async function pushBatchToServer(
   year: number,
   changes: SyncRecord[],
+  includePrevYearTodos = false,
 ): Promise<PullYearPayload> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new SyncApiError(
@@ -201,7 +254,7 @@ export async function pushBatchToServer(
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ year, changes }),
+      body: JSON.stringify({ year, changes, includePrevYearTodos }),
     })
   } catch {
     throw new SyncApiError(
@@ -210,40 +263,50 @@ export async function pushBatchToServer(
     )
   }
 
-  const data = (await res.json().catch(() => ({}))) as PullYearPayload & {
-    error?: string
-    message?: string
-  }
+  const data = (await res.json().catch(() => ({}))) as PullYearPayload & SyncErrorResponseBody
 
   if (!res.ok) {
-    throw mapErrorStatus(res.status, data.error, data.message)
+    throw mapErrorStatus(res.status, data.error, data.message, {
+      spreadsheetUrl: data.spreadsheetUrl,
+      fileName: data.fileName,
+      tabName: data.tabName,
+    })
   }
   return data
 }
 
 export function diaryToSyncRecord(entry: DiaryEntry): SyncRecord {
+  const dateUnknown = Boolean(entry.dateUnknown || !entry.date)
   return {
     id: entry.id,
     type: 'diary',
-    date: entry.date,
-    time: entry.time,
+    date: dateUnknown ? '' : entry.date,
+    time: dateUnknown ? '' : entry.time,
+    ...(dateUnknown ? { dateUnknown: true } : {}),
     body: entry.body,
     tags: entry.tags,
-    mood: entry.mood,
+    mood: entry.mood ?? null,
     dueDate: null,
     priority: null,
     updatedAt: entry.updatedAt,
     syncStatus: entry.syncStatus,
+    ...(entry.sheetYear !== undefined ? { sheetYear: entry.sheetYear } : {}),
+    ...(entry.sheetTab ? { sheetTab: entry.sheetTab } : {}),
+    ...(entry.sheetRowNumber !== undefined ? { sheetRowNumber: entry.sheetRowNumber } : {}),
+    ...(entry.missingSheetId ? { missingSheetId: true } : {}),
+    ...(entry.originalBody !== undefined ? { originalBody: entry.originalBody } : {}),
   }
 }
 
 export function todoToSyncRecord(item: TodoItem): SyncRecord {
-  const { date, time } = splitCreatedAt(item.createdAt)
+  const dateUnknown = Boolean(item.dateUnknown || !item.createdAt)
+  const { date, time } = dateUnknown ? { date: '', time: '' } : splitCreatedAt(item.createdAt)
   return {
     id: item.id,
     type: 'todo',
     date,
     time,
+    ...(dateUnknown ? { dateUnknown: true } : {}),
     body: item.content,
     tags: item.tags,
     status: item.status,
@@ -251,6 +314,11 @@ export function todoToSyncRecord(item: TodoItem): SyncRecord {
     priority: item.priority ?? null,
     updatedAt: item.updatedAt,
     syncStatus: item.syncStatus,
+    ...(item.sheetYear !== undefined ? { sheetYear: item.sheetYear } : {}),
+    ...(item.sheetTab ? { sheetTab: item.sheetTab } : {}),
+    ...(item.sheetRowNumber !== undefined ? { sheetRowNumber: item.sheetRowNumber } : {}),
+    ...(item.missingSheetId ? { missingSheetId: true } : {}),
+    ...(item.originalBody !== undefined ? { originalBody: item.originalBody } : {}),
   }
 }
 
@@ -262,11 +330,22 @@ export function splitSyncRecords(records: SyncRecord[]): {
   const todos: TodoItem[] = []
 
   for (const r of records) {
+    const meta = {
+      ...(r.sheetYear !== undefined ? { sheetYear: r.sheetYear } : {}),
+      ...(r.sheetTab ? { sheetTab: r.sheetTab } : {}),
+      ...(r.sheetRowNumber !== undefined ? { sheetRowNumber: r.sheetRowNumber } : {}),
+      ...(r.missingSheetId ? { missingSheetId: true } : {}),
+      ...(r.originalBody !== undefined ? { originalBody: r.originalBody } : {}),
+    }
+
     if (r.type === 'todo') {
+      const dateUnknown = Boolean(r.dateUnknown || !r.date)
+      const createdAt = dateUnknown ? '' : r.time ? `${r.date} ${r.time}` : r.date
       todos.push({
         id: r.id,
         type: 'todo',
-        createdAt: `${r.date} ${r.time}`,
+        createdAt,
+        ...(dateUnknown ? { dateUnknown: true } : {}),
         status: r.status === '完了' ? '完了' : '未完了',
         priority: r.priority ?? null,
         dueDate: r.dueDate ?? null,
@@ -274,25 +353,29 @@ export function splitSyncRecords(records: SyncRecord[]): {
         content: r.body,
         updatedAt: r.updatedAt,
         syncStatus: 'synced',
+        ...meta,
       })
     } else {
+      const dateUnknown = Boolean(r.dateUnknown || !r.date)
       const moodRaw = r.mood
-      const mood: MoodLevel =
+      const mood: MoodLevel | null =
         moodRaw === 1 || moodRaw === 2 || moodRaw === 3 || moodRaw === 4 || moodRaw === 5
           ? moodRaw
-          : 3
+          : null
       diary.push({
         id: r.id,
         type: 'diary',
-        date: r.date,
-        time: r.time,
-        weekday: getJapaneseWeekday(r.date),
+        date: dateUnknown ? '' : r.date,
+        time: dateUnknown ? '' : r.time,
+        ...(dateUnknown ? { dateUnknown: true } : {}),
+        weekday: dateUnknown ? '' : getJapaneseWeekday(r.date),
         mood,
         tags: r.tags,
         body: r.body,
-        year: getYearFromDateString(r.date),
+        year: r.sheetYear ?? (dateUnknown ? new Date().getFullYear() : getYearFromDateString(r.date)),
         updatedAt: r.updatedAt,
         syncStatus: 'synced',
+        ...meta,
       })
     }
   }

@@ -18,18 +18,20 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
 
 interface DaySummary {
   count: number
-  representativeMood: MoodLevel
+  representativeMood: MoodLevel | null
 }
 
-function getRepresentativeMood(entries: DiaryEntry[]): MoodLevel {
-  // Choose the most frequent mood; tie-break by latest entry's mood
+function getRepresentativeMood(entries: DiaryEntry[]): MoodLevel | null {
+  // Choose the most frequent non-null mood; tie-break by latest entry's mood
+  const withMood = entries.filter((e): e is DiaryEntry & { mood: MoodLevel } => e.mood !== null)
+  if (withMood.length === 0) return null
   const counts = new Map<MoodLevel, number>()
-  for (const e of entries) {
+  for (const e of withMood) {
     counts.set(e.mood, (counts.get(e.mood) ?? 0) + 1)
   }
-  let bestMood: MoodLevel = entries[0].mood
+  let bestMood: MoodLevel = withMood[0].mood
   let bestCount = 0
-  for (const e of entries) {
+  for (const e of withMood) {
     const c = counts.get(e.mood) ?? 0
     if (c > bestCount) {
       bestCount = c
@@ -59,6 +61,7 @@ export function DiaryCalendarCard({
   const dayMap = useMemo(() => {
     const grouped = new Map<string, DiaryEntry[]>()
     for (const entry of diary) {
+      if (entry.dateUnknown || !entry.date) continue
       if (!entry.date.startsWith(monthPrefix)) continue
       const list = grouped.get(entry.date) ?? []
       list.push(entry)
@@ -226,11 +229,18 @@ export function DiaryCalendarCard({
 
                   {info ? (
                     <>
-                      <MoodIcon
-                        level={info.representativeMood}
-                        size={15}
-                        active={info.representativeMood === 5}
-                      />
+                      {info.representativeMood !== null ? (
+                        <MoodIcon
+                          level={info.representativeMood}
+                          size={15}
+                          active={info.representativeMood === 5}
+                        />
+                      ) : (
+                        <span
+                          className="mb-1 h-1.5 w-1.5 rounded-full bg-[#5B7B6F]"
+                          aria-hidden="true"
+                        />
+                      )}
                       {info.count > 1 && (
                         <span className="absolute top-0.5 right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#ECEAE2] px-0.5 text-[9px] font-medium leading-none tabular-nums text-[#5B5852]">
                           {info.count}

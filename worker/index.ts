@@ -56,7 +56,15 @@ function parseYearParam(raw: string | null): number {
 function handleSheetsError(err: unknown, extraHeaders?: Headers): Response {
   const headers = extraHeaders ? new Headers(extraHeaders) : new Headers()
   if (err instanceof SheetsApiError) {
-    return jsonResponse({ error: err.code, message: err.message }, err.status, headers)
+    return jsonResponse(
+      {
+        error: err.code,
+        message: err.message,
+        ...(err.details ?? {}),
+      },
+      err.status,
+      headers,
+    )
   }
   return jsonResponse(
     { error: 'network', message: '同期中に一時的なエラーが発生しました。' },
@@ -128,7 +136,11 @@ async function handleSyncPull(request: Request, env: Env): Promise<Response> {
 
   const url = new URL(request.url)
   const year = parseYearParam(url.searchParams.get('year'))
-  return withAutoRefreshRetry(request, env, (accessToken) => pullYear(accessToken, year))
+  const rawInclude = url.searchParams.get('includePrevYearTodos')
+  const includePrevYearTodos = rawInclude === '1' || rawInclude === 'true'
+  return withAutoRefreshRetry(request, env, (accessToken) =>
+    pullYear(accessToken, year, { includePrevYearTodos }),
+  )
 }
 
 async function handleSyncPush(request: Request, env: Env): Promise<Response> {
@@ -172,7 +184,7 @@ async function handleSyncPush(request: Request, env: Env): Promise<Response> {
     return jsonResponse({ error: 'invalid_payload' }, 400)
   }
 
-  const body = parsed as { year?: unknown; changes?: unknown }
+  const body = parsed as { year?: unknown; changes?: unknown; includePrevYearTodos?: unknown }
   if (!Array.isArray(body.changes) || body.changes.length > MAX_CHANGES_PER_PUSH) {
     return jsonResponse({ error: 'invalid_payload' }, 400)
   }
@@ -187,8 +199,9 @@ async function handleSyncPush(request: Request, env: Env): Promise<Response> {
   }
 
   const year = parseYearParam(body.year !== undefined ? String(body.year) : null)
+  const includePrevYearTodos = body.includePrevYearTodos === true
   return withAutoRefreshRetry(request, env, (accessToken) =>
-    pushBatchAndPull(accessToken, year, validatedChanges),
+    pushBatchAndPull(accessToken, year, validatedChanges, { includePrevYearTodos }),
   )
 }
 

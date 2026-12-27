@@ -88,7 +88,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     showToast(result.nextStatus === '完了' ? '完了にしました' : '未完了に戻しました', {
       label: '元に戻す',
       onAction: () => {
-        void sheetLog.updateTodoItem(id, { status: result.previousStatus })
+        void sheetLog.updateTodoItem(result.nextId, { status: result.previousStatus })
       },
     })
   }
@@ -215,24 +215,88 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
 
         {sheetLog.syncError && activeTab !== 'settings' && (
           <div
-            role="status"
-            className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-2.5 text-[12.5px] text-[#8E5332]"
+            role={sheetLog.syncError.kind === 'schema_mismatch' ? 'alert' : 'status'}
+            className="mb-4 rounded-xl border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-3 text-[12.5px] text-[#8E5332]"
           >
-            <span className="leading-snug">{sheetLog.syncError.message}</span>
-            <div className="flex shrink-0 items-center gap-2">
-              {sheetLog.syncError.kind === 'auth_expired' && (
-                <button
-                  type="button"
-                  onClick={() => selectTab('settings')}
-                  className="rounded-md bg-[#232220] px-2.5 py-1 text-[11px] font-medium text-white"
-                >
-                  設定へ
-                </button>
-              )}
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1 leading-snug">
+                {sheetLog.syncError.kind === 'schema_mismatch' && (
+                  <p className="font-semibold text-[#7B4526]">
+                    スプレッドシートの列構成が変更されています
+                  </p>
+                )}
+                <p>{sheetLog.syncError.message}</p>
+              </div>
               <button
                 type="button"
                 onClick={sheetLog.clearSyncError}
-                className="text-[#A67456] hover:text-[#7B4526]"
+                className="shrink-0 text-[#A67456] hover:text-[#7B4526]"
+                aria-label="閉じる"
+              >
+                ✕
+              </button>
+            </div>
+            {(sheetLog.syncError.kind === 'auth_expired' ||
+              sheetLog.syncError.kind === 'schema_mismatch') && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                {sheetLog.syncError.kind === 'auth_expired' && (
+                  <button
+                    type="button"
+                    onClick={() => selectTab('settings')}
+                    className="rounded-md bg-[#232220] px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-[#353431]"
+                  >
+                    設定へ
+                  </button>
+                )}
+                {sheetLog.syncError.kind === 'schema_mismatch' && (
+                  <>
+                    {(sheetLog.syncError.spreadsheetUrl || sheetLog.spreadsheetUrl) && (
+                      <a
+                        href={sheetLog.syncError.spreadsheetUrl || sheetLog.spreadsheetUrl || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md bg-[#232220] px-3 py-1 text-[11.5px] font-medium text-white hover:bg-[#353431]"
+                      >
+                        スプレッドシートを開く ↗
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void sheetLog.syncNow(sheetLog.syncError?.year)}
+                      className="rounded-md border border-[#D8C2B3] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#7B4526] hover:bg-[#FAF5F1]"
+                    >
+                      再確認して同期
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {sheetLog.hasLegacyTabs && sheetLog.user && (
+          <div
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6E3DA] bg-white px-3.5 py-2.5 text-[12px] text-[#78756E]"
+          >
+            <span className="leading-snug">
+              旧形式のタブがスプレッドシート内に残っています（元データはバックアップとして保持されています）。
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {sheetLog.spreadsheetUrl && (
+                <a
+                  href={sheetLog.spreadsheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-[#5B7B6F] hover:underline"
+                >
+                  開く ↗
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={sheetLog.dismissLegacyTabsNotice}
+                className="text-[#A5A29A] hover:text-[#232220]"
                 aria-label="閉じる"
               >
                 ✕
