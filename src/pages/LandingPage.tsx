@@ -462,7 +462,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
   }
 
   const primaryCtaLabel = isReturning ? '記録を続ける' : 'Googleで無料スタート'
-  const headerCtaLabel = isReturning ? 'アプリを開く' : '無料で始める'
+  const headerCtaLabel = isReturning ? '日記画面を開く' : '無料で始める'
 
   const [phoneClockTime] = useState(() => {
     const now = new Date()
@@ -1546,7 +1546,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               onClick={handleOpenApp}
               className="text-[#1D6F42] font-medium hover:underline cursor-pointer"
             >
-              アプリを開く
+              日記画面を開く
             </button>
           </div>
         </div>
