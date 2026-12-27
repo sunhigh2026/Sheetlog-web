@@ -1,5 +1,6 @@
 import type { AppRoute } from '../hooks/usePathname'
 import type { SyncError } from '../types/sheetlog'
+import { BrandMark } from './BrandMark'
 
 interface WelcomeScreenProps {
   authNotice: string | null
@@ -9,30 +10,6 @@ interface WelcomeScreenProps {
   onConnectGoogle: () => void
   onStartGuest: () => void
   onNavigate: (route: AppRoute) => void
-}
-
-function SheetLogGreenMark() {
-  return (
-    <span
-      className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#0F9D58] text-white shadow-[0_6px_16px_rgba(15,157,88,0.28)]"
-      aria-hidden="true"
-    >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="3" y="4" width="18" height="16" rx="2.5" />
-        <line x1="3" y1="9.5" x2="21" y2="9.5" />
-        <line x1="9.5" y1="9.5" x2="9.5" y2="20" />
-      </svg>
-    </span>
-  )
 }
 
 function GoogleGIcon() {
@@ -78,19 +55,19 @@ export function WelcomeScreen({
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-b from-[#F0FAF4] via-[#F8FAFC] to-white px-4 py-5 text-[#0F172A] sm:py-8">
-      <main className="w-full max-w-[460px] rounded-[22px] border border-[#CBD5E1] bg-white px-6 py-6 shadow-[0_20px_50px_rgba(15,23,42,0.08)] sm:px-8 sm:py-7">
+    <div className="flex min-h-dvh items-center justify-center bg-[#FAF9F5] px-4 py-5 text-[#1F2421] sm:py-8">
+      <main className="w-full max-w-[460px] rounded-[24px] border border-[#E6E2D8] bg-white px-6 py-6 shadow-[0_8px_30px_rgba(31,36,33,0.05)] sm:px-8 sm:py-7">
         {/* Notices for cancelled login / config errors */}
         {authNotice && (
           <div
             role="status"
-            className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-[12px] leading-snug text-[#475569]"
+            className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#E6E2D8] bg-[#FAF9F5] px-3.5 py-2.5 text-[12px] leading-snug text-[#555C57]"
           >
             <span>{authNotice}</span>
             <button
               type="button"
               onClick={onClearAuthNotice}
-              className="shrink-0 text-[#64748B] hover:text-[#0F172A]"
+              className="shrink-0 text-[#8A8E88] hover:text-[#1F2421]"
               aria-label="閉じる"
             >
               ✕
@@ -115,72 +92,72 @@ export function WelcomeScreen({
           </div>
         )}
 
-        {/* Header: SheetLog logo + title */}
+        {/* Header: Logpia logo + serif title */}
         <div className="flex items-center justify-center gap-2.5">
-          <SheetLogGreenMark />
-          <span className="text-[20px] font-extrabold tracking-[-0.02em] text-[#0F172A]">
-            SheetLog
+          <BrandMark size={40} />
+          <span className="font-serif-brand text-[26px] font-semibold tracking-tight text-[#1F2421]">
+            Logpia
           </span>
         </div>
 
         {/* Heading */}
-        <h1 className="mt-5 text-center text-[20px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[#0F172A] sm:text-[22px]">
-          記録はすべて、
+        <h1 className="mt-5 text-center text-[20px] font-bold leading-[1.35] tracking-tight text-[#1F2421] sm:text-[22px]">
+          日記もToDoもすべて、
           <br />
-          あなたのGoogleスプレッドシートへ。
+          あなたのGoogleドライブへ。
         </h1>
 
         {/* 3 concise reassurance points */}
         <ul className="mt-5 space-y-2.5">
-          <li className="flex items-start gap-3 rounded-xl bg-[#F8FAFC] px-3 py-2.5">
+          <li className="flex items-start gap-3 rounded-xl border border-[#EAE5DA] bg-[#FAF9F5] px-3.5 py-3">
             <span
-              className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#E8F7EF] text-[#0A7B44]"
+              className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#CFE0D5] bg-[#EAF4EE] text-[#1D6F42]"
               aria-hidden="true"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                 <path d="m9 12 2 2 4-4" />
               </svg>
             </span>
-            <span className="text-[12.5px] font-medium leading-[1.5] text-[#0F172A]">
+            <span className="text-[12.5px] font-bold leading-[1.5] text-[#1F2421]">
               保存先は自分のGoogleドライブのみ
-              <span className="block text-[11.5px] font-normal text-[#475569]">
+              <span className="block text-[11.5px] font-normal text-[#555C57]">
                 開発者のサーバーには保存しません
               </span>
             </span>
           </li>
 
-          <li className="flex items-start gap-3 rounded-xl bg-[#F8FAFC] px-3 py-2.5">
+          <li className="flex items-start gap-3 rounded-xl border border-[#EAE5DA] bg-[#FAF9F5] px-3.5 py-3">
             <span
-              className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#E8F7EF] text-[#0A7B44]"
+              className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#CFE0D5] bg-[#EAF4EE] text-[#1D6F42]"
               aria-hidden="true"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="4" y="11" width="16" height="10" rx="2" />
                 <path d="M8 11V7a4 4 0 0 1 8 0v4" />
               </svg>
             </span>
-            <span className="text-[12.5px] font-medium leading-[1.5] text-[#0F172A]">
+            <span className="text-[12.5px] font-bold leading-[1.5] text-[#1F2421]">
               専用シートだけを使う最小権限
-              <span className="block text-[11.5px] font-normal text-[#475569]">
+              <span className="block text-[11.5px] font-normal text-[#555C57]">
                 ドライブ内の他のファイルは一切見ません
               </span>
             </span>
           </li>
 
-          <li className="flex items-start gap-3 rounded-xl bg-[#F8FAFC] px-3 py-2.5">
+          <li className="flex items-start gap-3 rounded-xl border border-[#EAE5DA] bg-[#FAF9F5] px-3.5 py-3">
             <span
-              className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#E8F7EF] text-[#0A7B44]"
+              className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#CFE0D5] bg-[#EAF4EE] text-[#1D6F42]"
               aria-hidden="true"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16" />
                 <path d="M3 12a9 9 0 0 1 15.3-6.4L21 8" />
                 <path d="M21 3v5h-5" />
                 <path d="M3 21v-5h5" />
               </svg>
             </span>
-            <span className="text-[12.5px] font-medium leading-[1.5] text-[#0F172A]">
+            <span className="self-center text-[12.5px] font-bold leading-[1.5] text-[#1F2421]">
               PC・iPhone・Androidどこからでも自動同期
             </span>
           </li>
@@ -191,7 +168,7 @@ export function WelcomeScreen({
           <button
             type="button"
             onClick={onConnectGoogle}
-            className="flex h-12 w-full items-center justify-center gap-2.5 rounded-[12px] bg-[#0F9D58] px-4 text-[14.5px] font-bold text-white shadow-[0_8px_20px_rgba(15,157,88,0.28)] transition-all hover:bg-[#0A7B44] active:translate-y-[1px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F9D58]/50 focus-visible:ring-offset-2"
+            className="flex h-12 w-full items-center justify-center gap-2.5 rounded-[12px] bg-[#1D6F42] px-4 text-[14.5px] font-semibold text-white shadow-sm transition-colors hover:bg-[#165934] active:translate-y-[1px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/50 focus-visible:ring-offset-2"
           >
             <GoogleGIcon />
             <span>Googleでログインして始める</span>
@@ -201,25 +178,25 @@ export function WelcomeScreen({
           <button
             type="button"
             onClick={onStartGuest}
-            className="flex h-11 w-full items-center justify-center rounded-[12px] border border-[#CBD5E1] bg-white px-4 text-[13.5px] font-semibold text-[#0F172A] transition-colors hover:border-[#94A3B8] hover:bg-[#F8FAFC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F9D58]/40 focus-visible:ring-offset-1"
+            className="flex h-11 w-full items-center justify-center rounded-[12px] border border-[#DDD7C9] bg-white px-4 text-[13.5px] font-medium text-[#1F2421] transition-colors hover:bg-[#F2EFE9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/40 focus-visible:ring-offset-1"
           >
             ログインせずにお試しする
           </button>
 
-          <p className="px-1 text-center text-[11.5px] leading-[1.55] text-[#64748B]">
+          <p className="px-1 text-center text-[11.5px] leading-[1.55] text-[#555C57]">
             ※この端末のブラウザ内だけに保存され、外部には送信されません（あとからGoogle連携で引き継ぎ可能）
           </p>
         </div>
 
         {/* Tiny legal & top links */}
-        <footer className="mt-5 flex items-center justify-center gap-4 border-t border-[#E2E8F0] pt-4 text-[11.5px] text-[#64748B]">
-          <a href="/privacy" onClick={go('/privacy')} className="hover:text-[#0F9D58]">
+        <footer className="mt-5 flex items-center justify-center gap-5 border-t border-[#EAE5DA] pt-4 text-[11.5px] text-[#8A8E88]">
+          <a href="/privacy" onClick={go('/privacy')} className="hover:text-[#1F2421]">
             プライバシーポリシー
           </a>
-          <a href="/terms" onClick={go('/terms')} className="hover:text-[#0F9D58]">
+          <a href="/terms" onClick={go('/terms')} className="hover:text-[#1F2421]">
             利用規約
           </a>
-          <a href="/" onClick={go('/')} className="hover:text-[#0F9D58]">
+          <a href="/" onClick={go('/')} className="hover:text-[#1F2421]">
             トップへ戻る
           </a>
         </footer>

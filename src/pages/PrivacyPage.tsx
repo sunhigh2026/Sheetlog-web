@@ -20,7 +20,7 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
           >
             <BrandMark size={28} />
             <span className="font-brand text-[18px] font-medium tracking-[0.05em] text-[#232220]">
-              SheetLog
+              Logpia
             </span>
           </a>
           <a
@@ -50,14 +50,14 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
           <section className="space-y-2.5 text-[14px] leading-[1.85] text-[#4B4944]">
             <h2 className="text-[15.5px] font-semibold text-[#232220]">1. 取得する情報と権限</h2>
             <p>
-              SheetLog（以下「本サービス」）は、Google連携を利用された場合に限り、以下の情報および権限を取得・使用します。
+              Logpia（以下「本サービス」）は、Google連携を利用された場合に限り、以下の情報および権限を取得・使用します。
             </p>
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
                 <strong>Googleアカウント情報（メールアドレス・表示名・プロフィール画像）</strong>：ログイン状態の表示およびご本人確認のため。
               </li>
               <li>
-                <strong>Googleドライブへのアクセス権限（<code>https://www.googleapis.com/auth/drive.file</code>）</strong>：本サービス自身が作成した専用フォルダ「SheetLog」および年別スプレッドシート「SheetLog YYYY」を作成・読み書きするため。ユーザーが作成したその他のファイルやフォルダへは一切アクセスしません。
+                <strong>Googleドライブへのアクセス権限（<code>https://www.googleapis.com/auth/drive.file</code>）</strong>：本サービス自身が作成した専用フォルダ「Logpia」および年別スプレッドシート「Logpia YYYY」を作成・読み書きするため。ユーザーが作成したその他のファイルやフォルダへは一切アクセスしません。
               </li>
             </ul>
           </section>
@@ -114,7 +114,7 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
                 >
                   Googleアカウントの権限設定画面
                 </a>
-                から「SheetLog」へのアクセス権を取り消す。
+                から「Logpia」へのアクセス権を取り消す。
               </li>
             </ul>
             <p>
@@ -142,7 +142,7 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
                   rel="noopener noreferrer"
                   className="text-[#5B7B6F] underline underline-offset-2"
                 >
-                  SheetLog Web お問い合わせ窓口（GitHub Issues）
+                  Logpia Web お問い合わせ窓口（GitHub Issues）
                 </a>
               )}
             </p>

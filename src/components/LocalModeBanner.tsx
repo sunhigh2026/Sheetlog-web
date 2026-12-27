@@ -6,16 +6,16 @@ export function LocalModeBanner({ onConnectGoogle }: LocalModeBannerProps) {
   return (
     <div
       role="status"
-      className="border-b border-[#D5EBDF] bg-[#F1F8F4]"
+      className="border-b border-[#D8E4DC] bg-[#F3F7F4]"
     >
       <div className="mx-auto flex w-full max-w-[600px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:flex-nowrap sm:px-5 lg:max-w-[1100px] lg:px-8">
-        <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium leading-snug text-[#14532D]">
+        <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium leading-snug text-[#1F2421]">
           <svg
             width="14"
             height="14"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="#0A7B44"
+            stroke="#1D6F42"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -31,7 +31,7 @@ export function LocalModeBanner({ onConnectGoogle }: LocalModeBannerProps) {
         <button
           type="button"
           onClick={onConnectGoogle}
-          className="shrink-0 rounded-lg bg-[#0F9D58] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#0A7B44] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F9D58]/45"
+          className="shrink-0 rounded-lg bg-[#1D6F42] px-3.5 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#165934] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/45"
         >
           Googleと連携して同期
         </button>

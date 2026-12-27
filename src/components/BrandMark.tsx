@@ -6,7 +6,7 @@ interface BrandMarkProps {
 }
 
 /**
- * SheetLog brand icon matching the Android app:
+ * Logpia brand icon matching the Android app:
  * warm graph-paper rounded tile with a 3-color rainbow arch (charcoal / sage / amber).
  */
 export function BrandMark({ size = 34, className = '' }: BrandMarkProps) {

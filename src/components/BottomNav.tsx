@@ -4,6 +4,7 @@ interface BottomNavProps {
   activeTab: TabId
   onSelectTab: (tab: TabId) => void
   incompleteTodoCount: number
+  embedded?: boolean
 }
 
 function NavIcon({ id, active }: { id: TabId; active: boolean }) {
@@ -80,11 +81,20 @@ const ITEMS: Array<{ id: TabId; label: string }> = [
   { id: 'settings', label: '設定' },
 ]
 
-export function BottomNav({ activeTab, onSelectTab, incompleteTodoCount }: BottomNavProps) {
+export function BottomNav({
+  activeTab,
+  onSelectTab,
+  incompleteTodoCount,
+  embedded = false,
+}: BottomNavProps) {
   return (
     <nav
       aria-label="モバイルナビゲーション"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E6E3DA] bg-[#F7F6F2]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className={
+        embedded
+          ? 'border-t border-[#E6E3DA] bg-[#F7F6F2]/95 backdrop-blur-sm'
+          : 'fixed inset-x-0 bottom-0 z-30 border-t border-[#E6E3DA] bg-[#F7F6F2]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden'
+      }
     >
       <div className="mx-auto grid h-[58px] max-w-[600px] grid-cols-4">
         {ITEMS.map((item) => {

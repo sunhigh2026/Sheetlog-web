@@ -13,7 +13,7 @@ export type SheetTabName = typeof DIARY_SHEET_TITLE | typeof TODO_SHEET_TITLE
 export const DIARY_HEADERS = ['ID', '日時', '本文', 'タグ', '気分'] as const
 export const TODO_HEADERS = ['ID', '作成日時', '本文', 'タグ', '状態', '期限', '優先度'] as const
 export const SHEET_PROTECTION_DESCRIPTION =
-  'SheetLog同期用シートです。列の削除や並び替えはせず、集計は別タブで行ってください。'
+  'Logpia同期用シートです。列の削除や並び替えはせず、集計は別タブで行ってください。'
 
 /**
  * Unified record exchanged with Cloudflare Workers `/api/sync/*`.

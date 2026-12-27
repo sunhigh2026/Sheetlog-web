@@ -76,7 +76,7 @@ export function HomeView({
 
   return (
     <div className="grid grid-cols-1 gap-7 lg:grid-cols-[44fr_56fr] lg:items-start lg:gap-10">
-      <h1 className="sr-only">SheetLog ホーム</h1>
+      <h1 className="sr-only">Logpia ホーム</h1>
 
       {/* Left Page (sticky on PC >= 1024px): shared ComposerCard */}
       <div className="space-y-4 lg:sticky lg:top-24">

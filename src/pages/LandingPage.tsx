@@ -1,81 +1,176 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BottomNav } from '../components/BottomNav'
+import { BrandMark } from '../components/BrandMark'
+import { ComposerCard } from '../components/ComposerCard'
+import {
+  ArrowRightIcon,
+  CalendarIcon,
+  CheckCircle2Icon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleIcon,
+  ClockIcon,
+  FeatherIcon,
+  FileSpreadsheetIcon,
+  FolderOpenIcon,
+  GoogleGIcon,
+  LaptopIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  SmartphoneIcon,
+  SparklesIcon,
+} from '../components/LpIcons'
+import { MoodIcon } from '../components/MoodIcons'
 import type { AppRoute } from '../hooks/usePathname'
 import { hasLocalUserData, loadGuestMode, loadWasConnected } from '../services/storage'
 import { fetchAuthMe, hasAuthHintCookie } from '../services/syncApi'
+import { getMoodLabel, type MoodLevel, type TabId, type TodoPriority } from '../types/sheetlog'
 import { addDays, formatShortDate, getTodayDateString, parseDateParts } from '../utils/date'
-import './LandingPage.css'
 
 interface LandingPageProps {
   onNavigate: (route: AppRoute) => void
 }
 
-type DemoMode = 'diary' | 'todo'
-type DemoMood = 'つらい' | 'いまいち' | 'ふつう' | 'よい' | '最高'
-type DemoPriority = '高' | '中' | '低'
-
-interface DemoSheetRow {
-  rowNum: number
-  time: string
-  mode: DemoMode
-  body: string
-  moodOrStatus: string
-  due: string
-  priority: DemoPriority | null
-  isNew?: boolean
+interface DemoDiaryRow {
+  id: string
+  datetime: string
+  text: string
+  tags: string[]
+  mood: MoodLevel
 }
 
-function buildInitialSheetRows(today: string): DemoSheetRow[] {
-  const shortToday = formatShortDate(today)
+interface DemoTodoRow {
+  id: string
+  datetime: string
+  text: string
+  tags: string[]
+  completed: boolean
+  dueDate: string | null
+  priority: TodoPriority | null
+}
+
+interface BentoTodoItem {
+  id: string
+  text: string
+  due: string
+  priority: '高' | '中' | '低'
+  done: boolean
+}
+
+const DEFAULT_DEMO_TAGS = ['仕事', '日常', '学び', '健康', '買い物']
+
+const AI_SCENARIOS = [
+  {
+    id: 'monthly',
+    title: '月末のがんばり要約',
+    subtitle: '短い1行メモから、忘れていた前進を抽出',
+    prompt: '今月の良かったことと前進をまとめて',
+    aiName: 'Gemini',
+    responseLead:
+      '今月は「初期設定の完了」「新しい習慣のスタート」など前進が4件ありました。忙しい週も1行メモが途切れず、気持ちが上向きになっています。',
+    highlights: [
+      '前日：新しい習慣の構想と記録をスタート（気分：よい）',
+      '今日：初期設定まで一通り完了してひと安心（気分：よい）',
+      '継続記録：今月は1行だけでも途切れず記録をキープ',
+    ],
+  },
+  {
+    id: 'mood',
+    title: '気分の波を分析',
+    subtitle: '気分ログと本文から、自分の回復パターンを発見',
+    prompt: '落ち込んだ日と回復したきっかけは？',
+    aiName: 'Claude',
+    responseLead:
+      '「いまいち」と記録した翌日に「散歩」「制作に集中」のタグがある日は、8割の確率で「よい」へ回復しています。小さなアウトプットが気分転換の鍵のようです。',
+    highlights: [
+      '下がりやすい傾向：睡眠不足やタスクが重なった水曜の夜',
+      '回復のきっかけ：朝の15分散歩、または手を動かす制作作業',
+      'おすすめ：モヤモヤした日は1行だけ吐き出して翌朝に回す',
+    ],
+  },
+  {
+    id: 'todo',
+    title: '明日のToDo整理',
+    subtitle: 'メモのモヤモヤと未完了タスクを優先順位づけ',
+    prompt: '未完了タスクから明日やる3つを提案して',
+    aiName: 'ChatGPT',
+    responseLead:
+      '未完了の7件から、期限が近い3つを明日の最優先に絞りました。残りの4件は週末枠へ回しても支障がないため、まずは午前中の1件に集中するのがおすすめです。',
+    highlights: [
+      '① 申請書類の確認（午前中・優先度：高）',
+      '② スマホ実機での動作テスト（午後・優先度：中）',
+      '③ 週末の買い物メモ整理（夕方・5分で完了）',
+    ],
+  },
+  {
+    id: 'radio',
+    title: '過去ログ検索＆ラジオ',
+    subtitle: '1年前の記録検索やNotebookLM音声振り返り',
+    prompt: '去年の今頃、何に悩んでた？',
+    aiName: 'NotebookLM',
+    responseLead:
+      '昨年の今頃も「スケジュールの詰め込みすぎ」で少し迷っていましたが、連休明けには「ゆっくり休めて最高」と記録しています。NotebookLMへ読み込めば、1年分の振り返りラジオも数分で生成できます。',
+    highlights: [
+      '去年のメモ：「予定を詰めすぎたかも…」と記録',
+      '翌週のメモ：「スマホを置いて読書したら最高だった」',
+      '音声オーバービュー：1年分のシートをそのまま対談ラジオ化',
+    ],
+  },
+] as const
+
+const PRIORITY_LABEL: Record<TodoPriority, string> = {
+  high: '高',
+  medium: '中',
+  low: '低',
+}
+
+function buildFaqItems(year: number) {
   return [
     {
-      rowNum: 2,
-      time: `${shortToday} 09:10`,
-      mode: 'diary',
-      body: '朝の散歩が気持ちよくて頭が冴えた',
-      moodOrStatus: 'よい',
-      due: '',
-      priority: null,
+      q: '本当に無料ですか？あとから課金されることはありませんか？',
+      a: 'はい、Logpia の基本機能（日記・ToDo記録、Googleスプレッドシート自動同期、タグ検索、AI用コピーなど）はすべて無料で使えます。データ保存先があなた自身のGoogleドライブなので、サーバー維持費がかからず無料で提供できています。',
     },
     {
-      rowNum: 3,
-      time: `${shortToday} 11:25`,
-      mode: 'todo',
-      body: '年賀状の印刷を済ませる',
-      moodOrStatus: '未完了',
-      due: today,
-      priority: '高',
+      q: '書いた日記を開発者や他の人に見られることはありますか？',
+      a: 'ありません。日記やToDoの内容は開発者のサーバーには一切保存せず、あなたのブラウザからあなた自身のGoogleドライブへ直接保存されます。お試しモードの場合も、お使いの端末のブラウザ内だけに保存され外部には送信されません。',
     },
     {
-      rowNum: 4,
-      time: `${shortToday} 13:05`,
-      mode: 'todo',
-      body: '図書館の本を返す',
-      moodOrStatus: '未完了',
-      due: addDays(today, 2),
-      priority: '中',
+      q: 'Google連携すると、ドライブ内の他のファイルも見られてしまいますか？',
+      a: `いいえ。Googleの最小権限スコープ（drive.file）のみを使用しているため、Logpia がアクセスできるのは Logpia 自身が作成した専用シート（Logpia ${year} など）だけです。ドライブ内にある他の書類や写真などは一切読み取れません。`,
+    },
+    {
+      q: '作成されたスプレッドシートを自分で開いて編集したり、グラフを作ったりできますか？',
+      a: 'はい、自由に活用できます。誤操作を防ぐため同期タブには警告付き保護をかけていますが、新しいタブを追加してグラフや集計表を作ったり、Excel形式で書き出したりするのは安全に行えます。万が一列を消してしまった場合も、同期を自動停止してデータを保護します。',
+    },
+    {
+      q: 'iPhoneやAndroidのスマホアプリはありますか？',
+      a: 'App Store や Google Play からのインストールは不要で、Safari や Chrome から「ホーム画面に追加」するだけでアプリのように1タップ起動できます。PCとスマホの両方でログインしておけば、書いた記録は自動で同期されます。',
+    },
+    {
+      q: '途中で使うのをやめても、これまで書いた日記は残りますか？',
+      a: `はい、ずっと手元に残ります。データはあなたのGoogleドライブ内に年別のスプレッドシート（Logpia ${year} など）として保存されているため、万が一サービスを使わなくなっても記録が消える心配はありません。`,
     },
   ]
 }
 
-const DEMO_MOODS: DemoMood[] = ['つらい', 'いまいち', 'ふつう', 'よい', '最高']
-
-const CAL_EMPTY_OFFSETS = new Set([-3, -10])
-const CAL_AMBER_OFFSETS = new Set([-6, -11])
-
-function formatNowShort(): string {
-  const d = new Date()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  const h = String(d.getHours()).padStart(2, '0')
-  const min = String(d.getMinutes()).padStart(2, '0')
-  return `${m}/${day} ${h}:${min}`
-}
-
-function priorityPillClass(prio: DemoPriority): string {
-  if (prio === '高') return 'prio-h'
-  if (prio === '中') return 'prio-m'
-  return 'prio-l'
-}
+const CALENDAR_PATTERN: Array<MoodLevel | null> = [
+  4,
+  3,
+  4,
+  2,
+  4,
+  5,
+  4,
+  null,
+  3,
+  4,
+  5,
+  4,
+  4,
+  4,
+]
 
 export function LandingPage({ onNavigate }: LandingPageProps) {
   const [isReturning, setIsReturning] = useState<boolean>(
@@ -83,791 +178,1328 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       hasLocalUserData() || loadGuestMode() || loadWasConnected() || hasAuthHintCookie(),
   )
 
-  const demoDates = useMemo(() => {
-    const today = getTodayDateString()
-    const tomorrow = addDays(today, 1)
-    const threeDaysLater = addDays(today, 3)
-    const { year, month } = parseDateParts(today)
-    const calendarCells = Array.from({ length: 14 }, (_, idx) => {
-      const offset = idx - 13
-      const iso = addDays(today, offset)
-      const { day } = parseDateParts(iso)
-      const isToday = offset === 0
-      const filledAmber = !isToday && CAL_AMBER_OFFSETS.has(offset)
-      const filled = !isToday && !filledAmber && !CAL_EMPTY_OFFSETS.has(offset)
-      return { iso, day, isToday, filled, filledAmber }
-    })
-    return {
-      today,
-      tomorrow,
-      threeDaysLater,
-      year,
-      month,
-      calendarCells,
-      sampleTodos: [
-        {
-          title: '確定申告の領収書をまとめる',
-          due: formatShortDate(threeDaysLater),
-          dueOrder: 3,
-          prio: '高' as const,
-          prioOrder: 1,
-          cls: 'p-high',
-          pill: 'prio-h',
-        },
-        {
-          title: '年賀状をポストへ投函',
-          due: '今日',
-          dueOrder: 1,
-          prio: '中' as const,
-          prioOrder: 2,
-          cls: 'p-mid',
-          pill: 'prio-m',
-        },
-        {
-          title: '図書館の本を返す',
-          due: '明日',
-          dueOrder: 2,
-          prio: '低' as const,
-          prioOrder: 3,
-          cls: 'p-low',
-          pill: 'prio-l',
-        },
-      ],
-    }
-  }, [])
-
-  // Live Demo state
-  const [demoMode, setDemoMode] = useState<DemoMode>('diary')
-  const [demoMood, setDemoMood] = useState<DemoMood>('よい')
-  const [demoInput, setDemoInput] = useState('カフェで30分集中したら企画書が最後まで書けた！')
-  const [demoDue, setDemoDue] = useState(() => demoDates.tomorrow)
-  const [demoPrio, setDemoPrio] = useState<DemoPriority>('高')
-  const [sheetRows, setSheetRows] = useState<DemoSheetRow[]>(() =>
-    buildInitialSheetRows(demoDates.today),
-  )
-  const [nextRowNum, setNextRowNum] = useState(5)
-  const [syncBadgeText, setSyncBadgeText] = useState('● 自動同期 ON')
-  const demoInputRef = useRef<HTMLTextAreaElement | null>(null)
-  const syncBadgeTimerRef = useRef<number | null>(null)
-
-  // Bento Interactive ToDo Sort Widget state
-  const [widgetSort, setWidgetSort] = useState<'due' | 'prio'>('due')
-
   useEffect(() => {
-    if (!loadWasConnected() && !hasAuthHintCookie()) return
     let active = true
-    fetchAuthMe()
-      .then((me) => {
-        if (active && me.authenticated) {
+    void fetchAuthMe()
+      .then((res) => {
+        if (active && res.authenticated) {
           setIsReturning(true)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        // ignore unauthenticated/offline check on LP
+      })
     return () => {
       active = false
     }
   }, [])
 
-  useEffect(() => {
-    return () => {
-      if (syncBadgeTimerRef.current !== null) {
-        window.clearTimeout(syncBadgeTimerRef.current)
-      }
+  const dates = useMemo(() => {
+    const today = getTodayDateString()
+    const yesterday = addDays(today, -1)
+    const tomorrow = addDays(today, 1)
+    const fourDaysLater = addDays(today, 4)
+    const { year, month } = parseDateParts(today)
+    const calendarCells = CALENDAR_PATTERN.map((mood, idx) => {
+      const offset = idx - 13
+      const iso = addDays(today, offset)
+      const { day } = parseDateParts(iso)
+      return { iso, day, mood, today: offset === 0 }
+    })
+    return {
+      today,
+      yesterday,
+      tomorrow,
+      fourDaysLater,
+      year,
+      month,
+      calendarCells,
     }
   }, [])
 
-  const sortedWidgetTodos = useMemo(
-    () =>
-      [...demoDates.sampleTodos].sort((a, b) =>
-        widgetSort === 'due' ? a.dueOrder - b.dueOrder : a.prioOrder - b.prioOrder,
-      ),
-    [demoDates.sampleTodos, widgetSort],
+  const faqItems = useMemo(() => buildFaqItems(dates.year), [dates.year])
+
+  // Real mobile preview state inside the hero smartphone frame
+  const phoneRef = useRef<HTMLDivElement | null>(null)
+  const [phoneTab, setPhoneTab] = useState<TabId>('home')
+  const [sheetTab, setSheetTab] = useState<'diary' | 'todo'>('diary')
+  const [availableTags, setAvailableTags] = useState<string[]>(DEFAULT_DEMO_TAGS)
+  const [justAddedId, setJustAddedId] = useState<string | null>(null)
+
+  const [demoDiaryRows, setDemoDiaryRows] = useState<DemoDiaryRow[]>(() => [
+    {
+      id: 'd-2',
+      datetime: `${dates.today} 10:06`,
+      text: '朝のコーヒーがおいしい。今日もいいペースで始められそう。',
+      tags: ['日常'],
+      mood: 4,
+    },
+    {
+      id: 'd-1',
+      datetime: `${dates.yesterday} 21:15`,
+      text: '自分のスプレッドシートに残る日記、安心感がすごい。',
+      tags: ['学び'],
+      mood: 5,
+    },
+  ])
+
+  const [demoTodoRows, setDemoTodoRows] = useState<DemoTodoRow[]>(() => [
+    {
+      id: 't-2',
+      datetime: `${dates.today} 09:30`,
+      text: 'スマホのホーム画面にLogpiaを追加',
+      tags: ['仕事'],
+      completed: false,
+      dueDate: dates.tomorrow,
+      priority: 'high',
+    },
+    {
+      id: 't-1',
+      datetime: `${dates.yesterday} 18:00`,
+      text: '月末にGeminiで今月の振り返りをする',
+      tags: ['日常'],
+      completed: false,
+      dueDate: dates.fourDaysLater,
+      priority: 'medium',
+    },
+  ])
+
+  const incompleteTodoCount = useMemo(
+    () => demoTodoRows.filter((row) => !row.completed).length,
+    [demoTodoRows],
   )
 
-  const handleDemoSubmit = () => {
-    const text = demoInput.trim()
-    if (!text) {
-      demoInputRef.current?.focus()
-      return
-    }
-
-    const row: DemoSheetRow = {
-      rowNum: nextRowNum,
-      time: formatNowShort(),
-      mode: demoMode,
-      body: text,
-      moodOrStatus: demoMode === 'diary' ? demoMood : '未完了',
-      due: demoMode === 'todo' ? demoDue : '',
-      priority: demoMode === 'todo' ? demoPrio : null,
-      isNew: true,
-    }
-
-    setSheetRows((prev) => [...prev, row].slice(-6))
-    setNextRowNum((n) => n + 1)
-    setDemoInput('')
-    setSyncBadgeText('✓ 1行追記しました')
-
-    if (syncBadgeTimerRef.current !== null) {
-      window.clearTimeout(syncBadgeTimerRef.current)
-    }
-    syncBadgeTimerRef.current = window.setTimeout(() => {
-      setSyncBadgeText('● 自動同期 ON')
-      syncBadgeTimerRef.current = null
-    }, 1600)
+  const handleAddCustomTag = (tag: string) => {
+    const trimmed = tag.trim()
+    if (!trimmed) return false
+    setAvailableTags((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]))
+    return true
   }
 
-  const handleQuickSample = (mode: DemoMode, text: string) => {
-    setDemoMode(mode)
-    setDemoInput(text)
-    demoInputRef.current?.focus()
+  const handleSubmitDiary = async (data: {
+    date: string
+    time: string
+    mood: MoodLevel
+    tags: string[]
+    body: string
+  }) => {
+    const newId = `d-${Date.now()}`
+    const newRow: DemoDiaryRow = {
+      id: newId,
+      datetime: `${data.date} ${data.time}`,
+      text: data.body,
+      tags: data.tags,
+      mood: data.mood,
+    }
+    setDemoDiaryRows((prev) => [newRow, ...prev])
+    setSheetTab('diary')
+    setJustAddedId(newId)
+    window.setTimeout(() => setJustAddedId(null), 1800)
   }
 
-  const go = (route: AppRoute) => (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
-    onNavigate(route)
+  const handleSubmitTodo = async (data: {
+    createdAt: string
+    priority?: TodoPriority | null
+    dueDate?: string | null
+    tags: string[]
+    content: string
+  }) => {
+    const newId = `t-${Date.now()}`
+    const newRow: DemoTodoRow = {
+      id: newId,
+      datetime: data.createdAt,
+      text: data.content,
+      tags: data.tags,
+      completed: false,
+      dueDate: data.dueDate ?? null,
+      priority: data.priority ?? null,
+    }
+    setDemoTodoRows((prev) => [newRow, ...prev])
+    setSheetTab('todo')
+    setJustAddedId(newId)
+    window.setTimeout(() => setJustAddedId(null), 1800)
   }
+
+  const toggleDemoTodo = (id: string) => {
+    setDemoTodoRows((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, completed: !row.completed } : row)),
+    )
+  }
+
+  // Bento card 2 interactive mini ToDo
+  const [bentoTodos, setBentoTodos] = useState<BentoTodoItem[]>(() => [
+    { id: 'bt-1', text: '週末の買い物メモ整理', due: '今日', priority: '高', done: false },
+    {
+      id: 'bt-2',
+      text: '月末の振り返りをする',
+      due: formatShortDate(dates.fourDaysLater),
+      priority: '中',
+      done: false,
+    },
+    { id: 'bt-3', text: 'ホーム画面にLogpia追加', due: '完了', priority: '中', done: true },
+  ])
+
+  const toggleBentoTodo = (id: string) => {
+    setBentoTodos((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+    )
+  }
+
+  // AI scenario tabs & FAQ accordion
+  const [activeAiId, setActiveAiId] = useState<string>('monthly')
+  const activeScenario =
+    AI_SCENARIOS.find((s) => s.id === activeAiId) ?? AI_SCENARIOS[0]
+  const [openFaqIndex, setOpenFaqIndex] = useState<number>(0)
+
+  const handleOpenApp = () => onNavigate('/app')
+  const scrollToPhoneDemo = () => {
+    setPhoneTab('home')
+    phoneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
+  const primaryCtaLabel = isReturning ? '記録を続ける' : 'Googleで無料スタート'
+  const headerCtaLabel = isReturning ? 'アプリを開く' : '無料で始める'
+
+  const [phoneClockTime] = useState(() => {
+    const now = new Date()
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  })
 
   return (
-    <div className="sl-lp">
-      {/* Header */}
-      <header className="header">
-        <div className="container header-inner">
-          <a href="/" onClick={go('/')} className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2.5" />
-                <line x1="3" y1="9.5" x2="21" y2="9.5" />
-                <line x1="9.5" y1="9.5" x2="9.5" y2="20" />
-              </svg>
+    <div
+      className="min-h-screen flex flex-col antialiased selection:bg-[#1D6F42]/20 selection:text-[#1F2421]"
+      style={{
+        backgroundColor: '#FAF9F5',
+        color: '#1F2421',
+        fontFamily: "'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif",
+      }}
+    >
+      {/* (A) ヘッダー */}
+      <header className="sticky top-0 z-40 border-b border-[#EAE5DA] bg-[#FAF9F5]/92 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="flex items-center gap-2.5 cursor-pointer"
+          >
+            <BrandMark size={34} />
+            <span className="font-serif-brand text-[21px] font-semibold tracking-tight text-[#1F2421]">
+              Logpia
             </span>
-            <span>SheetLog</span>
-          </a>
+          </button>
 
-          <nav className="nav" aria-label="ナビゲーション">
-            <a href="#features">機能</a>
-            <a href="#ai">AI連携</a>
-            <a href="#faq">FAQ</a>
+          <nav className="hidden md:flex items-center gap-7 text-sm text-[#555C57]">
+            <a href="#why-continue" className="hover:text-[#1F2421] transition-colors">
+              続けやすさ
+            </a>
+            <a href="#features" className="hover:text-[#1F2421] transition-colors">
+              機能
+            </a>
+            <a href="#security" className="hover:text-[#1F2421] transition-colors">
+              安心設計
+            </a>
+            <a href="#ai-integration" className="hover:text-[#1F2421] transition-colors">
+              AI連携
+            </a>
+            <a href="#faq" className="hover:text-[#1F2421] transition-colors">
+              よくある質問
+            </a>
           </nav>
 
-          <a href="/app" onClick={go('/app')} className="btn btn-sm">
-            {isReturning ? '記録を続ける →' : '無料で始める →'}
-          </a>
+          <button
+            type="button"
+            onClick={handleOpenApp}
+            className="px-4 py-2 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white text-sm font-medium transition-colors shadow-sm cursor-pointer"
+          >
+            {headerCtaLabel}
+          </button>
         </div>
       </header>
 
-      <main>
-        {/* Hero + Live Demo */}
-        <section className="hero">
-          <div className="container">
-            <div className="hero-top">
-              <div className="hero-tag">
-                <span className="pulse" aria-hidden="true" />
-                <span>日記が続かない人へ・Googleスプレッドシート自動連携</span>
+      <main className="flex-1">
+        {/* (B) ヒーローセクション（左：コピー＆CTA / 右：実際のスマホ画面＋ライブシート反映） */}
+        <section className="py-10 sm:py-14 lg:py-16 px-4 sm:px-6">
+          <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-start">
+            {/* 左カラム：コピー＆CTA */}
+            <div className="lg:col-span-6 lg:pt-8">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-medium mb-6">
+                <FileSpreadsheetIcon className="w-3.5 h-3.5" />
+                <span>Googleドライブに自動保存・無料の日記アプリ</span>
               </div>
 
-              <h1>
-                その場で1行、<span className="hl">そのままToDo。</span>
+              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#1F2421] leading-[1.28] mb-5">
+                毎日の日記を、あなたの
                 <br />
-                自分のスプレッドシートに自動保存。
+                <span className="text-[#1D6F42]">Googleスプレッドシート</span>へ。
               </h1>
-              <p className="hero-lead">
-                夜にまとめて振り返らなくていい。起こったことをその場でメモして、やりたいことはワンタップでToDoへ。
+
+              <p className="text-base sm:text-[17px] text-[#555C57] leading-relaxed mb-8">
+                思いついた1行日記も、今日のToDoも。開発者のサーバーには保存せず、
+                <strong className="font-semibold text-[#1F2421]">
+                  あなた自身のGoogleドライブ
+                </strong>
+                に自動でたまる安心の日記アプリです。
               </p>
 
-              <div className="hero-cta-row">
-                <a href="/app" onClick={go('/app')} className="btn btn-green">
-                  <span>{isReturning ? '記録を続ける' : '無料で始める'}</span>
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                    <polyline points="12 5 19 12 12 19" />
-                  </svg>
-                </a>
+              <div className="flex flex-col sm:flex-row gap-3 mb-7">
+                <button
+                  type="button"
+                  onClick={handleOpenApp}
+                  className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white font-medium text-sm sm:text-base transition-all shadow-sm cursor-pointer"
+                >
+                  {!isReturning && (
+                    <span className="bg-white rounded-full p-1 flex items-center justify-center">
+                      <GoogleGIcon className="w-3.5 h-3.5" />
+                    </span>
+                  )}
+                  <span>{primaryCtaLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={scrollToPhoneDemo}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F2EFE9] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-base transition-colors cursor-pointer"
+                >
+                  <span>スマホ画面で試してみる ↓</span>
+                </button>
               </div>
 
-              <div className="hero-checks">
-                <span>✓ 基本無料・広告なし</span>
-                <span>✓ GAS・フォーム設定ゼロ</span>
-                <span>✓ PC・iPhone・Android同期</span>
+              {/* 3つの小チェック */}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-[#555C57]">
+                {[
+                  '100% 自分のGoogleドライブに保存',
+                  '登録不要でお試しOK',
+                  'ずっと無料・最小権限',
+                ].map((item) => (
+                  <div key={item} className="flex items-center gap-1.5">
+                    <CheckIcon className="w-4 h-4 text-[#1D6F42] shrink-0" />
+                    <span>{item}</span>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* Live Interactive Sync Demo */}
-            <div className="demo-shell" aria-label="SheetLog 動作デモ">
-              <div className="demo-banner">
-                <div className="demo-banner-left">
-                  <span className="demo-badge">LIVE DEMO</span>
-                  <span>左で「記録する」を押すと、右のスプレッドシートに実際に行が増えます</span>
+            {/* 右カラム：実際のスマホ版Logpia画面のはめ込み ＋ ライブシートプレビュー */}
+            <div ref={phoneRef} className="lg:col-span-6 flex flex-col items-center gap-4">
+              {/* スマホフレーム */}
+              <div className="w-full max-w-[366px] rounded-[40px] bg-[#1F2421] p-[9px] shadow-[0_22px_55px_rgba(31,36,33,0.16)] ring-1 ring-black/10">
+                <div className="overflow-hidden rounded-[31px] bg-[#F7F6F2] flex flex-col">
+                  {/* ステータスバー */}
+                  <div className="flex items-center justify-between px-6 pt-2.5 pb-1 text-[11px] font-semibold text-[#232220] select-none">
+                    <span className="tabular-nums">{phoneClockTime}</span>
+                    <div className="h-[18px] w-[72px] rounded-full bg-[#1F2421]" aria-hidden="true" />
+                    <div className="flex items-center gap-1 text-[#232220]" aria-hidden="true">
+                      <span className="inline-block w-3 h-2 rounded-[2px] border border-[#232220]/70 relative">
+                        <span className="absolute inset-[1px] right-[2px] bg-[#232220] rounded-[1px]" />
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 実際のモバイルヘッダー */}
+                  <div className="flex h-11 items-center justify-between px-4 border-b border-[#EFECE4]/70">
+                    <BrandMark size={26} />
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#8A8E88]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#B5B0A4]" />
+                      <span>ローカル</span>
+                    </div>
+                  </div>
+
+                  {/* 実際のモバイル画面コンテンツ */}
+                  <div className="max-h-[438px] overflow-y-auto px-3 py-3 space-y-3">
+                    {phoneTab === 'home' && (
+                      <>
+                        <ComposerCard
+                          today={dates.today}
+                          availableTags={availableTags}
+                          topTags={availableTags.slice(0, 5)}
+                          onAddCustomTag={handleAddCustomTag}
+                          onSubmitDiary={handleSubmitDiary}
+                          onSubmitTodo={handleSubmitTodo}
+                        />
+
+                        {demoDiaryRows.length > 0 && (
+                          <div className="pt-1 space-y-2">
+                            <div className="flex items-center justify-between px-1">
+                              <span className="text-[11px] font-semibold text-[#78756E]">
+                                今日のログ
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setPhoneTab('diary')}
+                                className="text-[11px] text-[#5B7B6F] hover:underline cursor-pointer"
+                              >
+                                一覧 →
+                              </button>
+                            </div>
+                            <div className="paper-card px-3.5 py-2.5">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#8A8E88] mb-1">
+                                <span className="tabular-nums">
+                                  {demoDiaryRows[0].datetime.slice(11)}
+                                </span>
+                                <span>・</span>
+                                <MoodIcon
+                                  level={demoDiaryRows[0].mood}
+                                  size={13}
+                                  active
+                                />
+                                <span>{getMoodLabel(demoDiaryRows[0].mood)}</span>
+                              </div>
+                              <p className="text-[13px] leading-relaxed text-[#232220]">
+                                {demoDiaryRows[0].text}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {phoneTab === 'diary' && (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-xs font-semibold text-[#232220]">
+                            日記（{demoDiaryRows.length}件）
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPhoneTab('home')}
+                            className="text-[11px] text-[#5B7B6F] font-medium cursor-pointer"
+                          >
+                            + 書く
+                          </button>
+                        </div>
+                        {demoDiaryRows.map((row) => (
+                          <div
+                            key={row.id}
+                            className="paper-card px-3.5 py-3 space-y-1.5 animate-fade-slide"
+                          >
+                            <div className="flex items-center gap-1.5 text-[11px] text-[#8A8E88]">
+                              <span className="tabular-nums">
+                                {row.datetime.slice(5)}
+                              </span>
+                              <span>・</span>
+                              <MoodIcon level={row.mood} size={13} active />
+                              <span>{getMoodLabel(row.mood)}</span>
+                            </div>
+                            <p className="text-[13px] leading-relaxed text-[#232220]">
+                              {row.text}
+                            </p>
+                            {row.tags.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {row.tags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-full bg-[#F3F1EB] px-2 py-0.5 text-[10px] text-[#5B7B6F]"
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {phoneTab === 'todo' && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-xs font-semibold text-[#232220]">
+                            ToDo（未完了 {incompleteTodoCount}件）
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPhoneTab('home')}
+                            className="text-[11px] text-[#5B7B6F] font-medium cursor-pointer"
+                          >
+                            + 追加
+                          </button>
+                        </div>
+                        {demoTodoRows.map((row) => (
+                          <button
+                            key={row.id}
+                            type="button"
+                            onClick={() => toggleDemoTodo(row.id)}
+                            className="paper-card w-full px-3.5 py-3 text-left flex items-start gap-2.5 cursor-pointer hover:bg-[#FAF9F5] transition-colors"
+                          >
+                            {row.completed ? (
+                              <CheckCircle2Icon className="w-4 h-4 text-[#5B7B6F] shrink-0 mt-0.5" />
+                            ) : (
+                              <CircleIcon className="w-4 h-4 text-[#C2BEB4] shrink-0 mt-0.5" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-[13px] leading-snug ${
+                                  row.completed
+                                    ? 'line-through text-[#A5A29A]'
+                                    : 'text-[#232220]'
+                                }`}
+                              >
+                                {row.text}
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#8A8E88]">
+                                {row.dueDate && (
+                                  <span>期限 {formatShortDate(row.dueDate)}</span>
+                                )}
+                                {row.priority && (
+                                  <span className="rounded bg-[#F3F1EB] px-1.5 py-0.5 text-[#555C57]">
+                                    優先度：{PRIORITY_LABEL[row.priority]}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {phoneTab === 'settings' && (
+                      <div className="paper-card p-4 space-y-3 text-center">
+                        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF4EE] text-[#1D6F42]">
+                          <FileSpreadsheetIcon className="w-5 h-5" />
+                        </div>
+                        <div className="space-y-1">
+                          <p className="text-xs font-semibold text-[#232220]">
+                            Googleドライブ連携
+                          </p>
+                          <p className="text-[11px] leading-relaxed text-[#78756E]">
+                            実際のアプリ画面でGoogleアカウントと連携すると、あなた専用のシートに自動保存されます。
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleOpenApp}
+                          className="w-full rounded-xl bg-[#1D6F42] py-2 text-xs font-medium text-white hover:bg-[#165934] transition-colors cursor-pointer"
+                        >
+                          Logpiaを開く
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 実際のモバイル下部ナビゲーション */}
+                  <BottomNav
+                    activeTab={phoneTab}
+                    onSelectTab={setPhoneTab}
+                    incompleteTodoCount={incompleteTodoCount}
+                    embedded
+                  />
                 </div>
-                <span style={{ opacity: 0.75 }}>設定ゼロで自動追記</span>
               </div>
 
-              <div className="demo-grid">
-                {/* Left: Mini App Input */}
-                <div className="demo-left">
-                  <div className="demo-seg" role="tablist" aria-label="デモ入力モード">
+              {/* スマホ画面の下：リアルタイム反映スプレッドシートプレビュー */}
+              <div className="w-full max-w-[460px] rounded-2xl border border-[#E6E2D8] bg-[#FAF9F5] p-3.5 shadow-[0_6px_22px_rgba(31,36,33,0.04)]">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#1F2421]">
+                    <FileSpreadsheetIcon className="w-4 h-4 text-[#1D6F42]" />
+                    <span>Logpia {dates.year}</span>
+                    <span className="text-[10px] text-[#8A8E88] font-normal">
+                      （入力すると即反映）
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px]">
                     <button
                       type="button"
-                      className={demoMode === 'diary' ? 'active' : ''}
-                      role="tab"
-                      aria-selected={demoMode === 'diary'}
-                      onClick={() => setDemoMode('diary')}
+                      onClick={() => setSheetTab('diary')}
+                      className={`px-2.5 py-1 rounded-t-md border-b-2 font-medium transition-colors cursor-pointer ${
+                        sheetTab === 'diary'
+                          ? 'border-[#1D6F42] text-[#1D6F42] bg-white'
+                          : 'border-transparent text-[#8A8E88] hover:text-[#555C57]'
+                      }`}
                     >
                       日記
                     </button>
                     <button
                       type="button"
-                      className={demoMode === 'todo' ? 'active' : ''}
-                      role="tab"
-                      aria-selected={demoMode === 'todo'}
-                      onClick={() => setDemoMode('todo')}
+                      onClick={() => setSheetTab('todo')}
+                      className={`px-2.5 py-1 rounded-t-md border-b-2 font-medium transition-colors cursor-pointer ${
+                        sheetTab === 'todo'
+                          ? 'border-[#1D6F42] text-[#1D6F42] bg-white'
+                          : 'border-transparent text-[#8A8E88] hover:text-[#555C57]'
+                      }`}
                     >
                       ToDo
                     </button>
                   </div>
-
-                  <textarea
-                    ref={demoInputRef}
-                    className="demo-input"
-                    value={demoInput}
-                    onChange={(e) => setDemoInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (
-                        (e.metaKey || e.ctrlKey) &&
-                        e.key === 'Enter' &&
-                        !e.nativeEvent.isComposing &&
-                        e.keyCode !== 229
-                      ) {
-                        e.preventDefault()
-                        handleDemoSubmit()
-                      }
-                    }}
-                    placeholder={
-                      demoMode === 'todo'
-                        ? 'やることをひとこと…'
-                        : 'いま起こったことをひとこと…'
-                    }
-                    aria-label="デモ入力欄"
-                  />
-
-                  <div className="demo-quick-chips" aria-label="入力サンプル">
-                    <button
-                      type="button"
-                      className="quick-chip"
-                      onClick={() =>
-                        handleQuickSample(
-                          'diary',
-                          '駅前のパン屋で焼きたてクロワッサン購入。最高。',
-                        )
-                      }
-                    >
-                      + 日記例
-                    </button>
-                    <button
-                      type="button"
-                      className="quick-chip"
-                      onClick={() =>
-                        handleQuickSample('todo', '歯医者の予約を電話で入れる')
-                      }
-                    >
-                      + ToDo例
-                    </button>
-                  </div>
-
-                  {demoMode === 'diary' ? (
-                    <div className="demo-row">
-                      <div className="mood-picker" role="group" aria-label="気分">
-                        {DEMO_MOODS.map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            aria-pressed={demoMood === m}
-                            className={`mood-btn ${demoMood === m ? 'active' : ''}`}
-                            onClick={() => setDemoMood(m)}
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="todo-opts">
-                      <select
-                        className="opt-select"
-                        aria-label="期限"
-                        value={demoDue}
-                        onChange={(e) => setDemoDue(e.target.value)}
-                      >
-                        <option value={demoDates.tomorrow}>
-                          期限：明日 ({formatShortDate(demoDates.tomorrow)})
-                        </option>
-                        <option value={demoDates.today}>
-                          期限：今日 ({formatShortDate(demoDates.today)})
-                        </option>
-                        <option value={demoDates.threeDaysLater}>
-                          期限：3日後 ({formatShortDate(demoDates.threeDaysLater)})
-                        </option>
-                        <option value="">期限なし</option>
-                      </select>
-                      <select
-                        className="opt-select"
-                        aria-label="優先度"
-                        value={demoPrio}
-                        onChange={(e) => setDemoPrio(e.target.value as DemoPriority)}
-                      >
-                        <option value="高">優先度：高</option>
-                        <option value="中">優先度：中</option>
-                        <option value="低">優先度：低</option>
-                      </select>
-                    </div>
-                  )}
-
-                  <button type="button" className="demo-submit" onClick={handleDemoSubmit}>
-                    <span>スプレッドシートへ記録する</span>
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      aria-hidden="true"
-                    >
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </button>
                 </div>
 
-                {/* Right: Google Sheets Mirror */}
-                <div className="demo-right">
-                  <div className="sheet-bar">
-                    <div className="sheet-title">
-                      <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="#0F9D58"
-                        strokeWidth="2.2"
-                        aria-hidden="true"
-                      >
-                        <rect x="3" y="3" width="18" height="18" rx="2" />
-                        <line x1="3" y1="9" x2="21" y2="9" />
-                        <line x1="9" y1="3" x2="9" y2="21" />
-                      </svg>
-                      <span>マイドライブ / SheetLog / SheetLog {demoDates.year}</span>
-                    </div>
-                    <span className="sheet-sync-pill">{syncBadgeText}</span>
-                  </div>
-
-                  <div className="sheet-table-wrap">
-                    <table className="sheet-table">
+                <div className="rounded-xl border border-[#E6E2D8] bg-white overflow-x-auto">
+                  {sheetTab === 'diary' ? (
+                    <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr>
-                          <th aria-label="行番号" />
-                          <th>
-                            <span className="col-letter">B</span>日時
-                          </th>
-                          <th>
-                            <span className="col-letter">C</span>種別
-                          </th>
-                          <th>
-                            <span className="col-letter">D</span>本文
-                          </th>
-                          <th>
-                            <span className="col-letter">F</span>気分/状態
-                          </th>
-                          <th>
-                            <span className="col-letter">G</span>期限
-                          </th>
-                          <th>
-                            <span className="col-letter">H</span>優先
-                          </th>
+                        <tr className="bg-[#F2EFE9] text-[#555C57] border-b border-[#E6E2D8]">
+                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">日時</th>
+                          <th className="py-1.5 px-2.5 font-medium">本文</th>
+                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">タグ</th>
+                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">気分</th>
                         </tr>
                       </thead>
-                      <tbody>
-                        {sheetRows.map((row) => (
-                          <tr key={row.rowNum} className={row.isNew ? 'new-row' : undefined}>
-                            <td className="row-num">{row.rowNum}</td>
-                            <td className="mono">{row.time}</td>
-                            <td>
-                              <span
-                                className={`type-pill ${
-                                  row.mode === 'diary' ? 'type-diary' : 'type-todo'
-                                }`}
-                              >
-                                {row.mode === 'diary' ? '日記' : 'ToDo'}
-                              </span>
+                      <tbody className="divide-y divide-[#F0ECE2]">
+                        {demoDiaryRows.slice(0, 3).map((row) => (
+                          <tr
+                            key={row.id}
+                            className={justAddedId === row.id ? 'animate-row-add' : ''}
+                          >
+                            <td className="py-2 px-2.5 text-[#8A8E88] whitespace-nowrap font-mono text-[11px]">
+                              {row.datetime.slice(5)}
                             </td>
-                            <td>{row.body}</td>
-                            <td>{row.moodOrStatus}</td>
-                            <td className="mono">{row.due || '—'}</td>
-                            <td>
-                              {row.priority ? (
-                                <span
-                                  className={`prio-pill ${priorityPillClass(row.priority)}`}
-                                >
-                                  {row.priority}
-                                </span>
-                              ) : (
-                                '—'
-                              )}
+                            <td className="py-2 px-2.5 text-[#1F2421] max-w-[170px] truncate">
+                              {row.text}
+                            </td>
+                            <td className="py-2 px-2.5 text-[#555C57] whitespace-nowrap text-[11px]">
+                              {row.tags.join(', ') || '—'}
+                            </td>
+                            <td className="py-2 px-2.5 text-[#1D6F42] font-medium whitespace-nowrap">
+                              {row.mood}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  ) : (
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-[#F2EFE9] text-[#555C57] border-b border-[#E6E2D8]">
+                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">期限</th>
+                          <th className="py-1.5 px-2.5 font-medium">本文</th>
+                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">タグ</th>
+                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">状態</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F0ECE2]">
+                        {demoTodoRows.slice(0, 3).map((row) => (
+                          <tr
+                            key={row.id}
+                            className={justAddedId === row.id ? 'animate-row-add' : ''}
+                          >
+                            <td className="py-2 px-2.5 text-[#8A8E88] whitespace-nowrap font-mono text-[11px]">
+                              {row.dueDate ? formatShortDate(row.dueDate) : '—'}
+                            </td>
+                            <td className="py-2 px-2.5 text-[#1F2421] max-w-[170px] truncate">
+                              {row.text}
+                            </td>
+                            <td className="py-2 px-2.5 text-[#555C57] whitespace-nowrap text-[11px]">
+                              {row.tags.join(', ') || '—'}
+                            </td>
+                            <td className="py-2 px-2.5 whitespace-nowrap">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                                  row.completed
+                                    ? 'bg-[#F2EFE9] text-[#8A8E88]'
+                                    : 'bg-[#EAF4EE] text-[#1D6F42]'
+                                }`}
+                              >
+                                {row.completed ? '完了' : '未完了'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Bento Features */}
-        <section id="features">
-          <div className="container">
-            <div className="sec-head">
-              <h2>続く仕組みと、使える機能。</h2>
-              <p>日記アプリとタスク管理を行き来せず、1画面で完結します。</p>
+        {/* (B-2) 共感セクション：日記が続かなかった人こそ、使ってみてほしい。 */}
+        <section
+          id="why-continue"
+          className="py-14 sm:py-18 px-4 sm:px-6 border-t border-[#EAE5DA]"
+          style={{ backgroundColor: '#F2EFE9' }}
+        >
+          <div className="max-w-6xl mx-auto">
+            <div className="max-w-2xl mb-9">
+              <p className="text-xs font-semibold tracking-widest text-[#1D6F42] uppercase mb-2">
+                WHY LOGPIA
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3 leading-snug">
+                日記が続かなかった人こそ、
+                <br className="sm:hidden" />
+                使ってみてほしい。
+              </h2>
+              <p className="text-sm sm:text-base text-[#555C57] leading-relaxed">
+                「きれいに書かなきゃ」「毎日埋めなきゃ」と思うほど、日記は重たくなります。Logpia は、三日坊主になりやすいハードルを最初から全部なくしました。
+              </p>
             </div>
 
-            <div className="bento">
-              {/* Card 1: Instant capture */}
-              <article className="b-card span-7">
-                <div>
-                  <span className="b-kicker">3秒入力</span>
-                  <h3>1日を振り返らず、起きた瞬間にメモ</h3>
-                  <p>
-                    長文はいりません。思いついたひとことを残し、やるべきことが出たら同じ画面でToDoへ切替。
-                  </p>
-                </div>
-                <div className="flow-visual">
-                  <div className="flow-chip">
-                    <div className="t">08:40 · 日記</div>
-                    <strong>通勤中にアイデア</strong>
-                    <span style={{ color: 'var(--ink-muted)' }}>その場で1行メモ</span>
-                  </div>
-                  <div className="flow-chip">
-                    <div className="t">12:15 · ToDo</div>
-                    <strong>本を注文する</strong>
-                    <span style={{ color: 'var(--ink-muted)' }}>ワンタップでタスク化</span>
-                  </div>
-                  <div className="flow-chip">
-                    <div className="t">21:30 · 日記</div>
-                    <strong>映画が面白かった</strong>
-                    <span style={{ color: 'var(--ink-muted)' }}>断片が1日の記録に</span>
-                  </div>
-                </div>
-              </article>
-
-              {/* Card 2: Ownership Green Card */}
-              <article className="b-card span-5 green-card">
-                <div>
-                  <span className="b-kicker">100% 自分のデータ</span>
-                  <h3>保存先は、あなたのGoogleドライブ</h3>
-                  <p>
-                    開発者のサーバーに日記は保存しません。自分のシートだから、Excel出力もグラフ作成も自由。
-                  </p>
-                </div>
-                <div className="green-specs">
-                  <div className="green-spec">
-                    GAS・設定不要
-                    <small>連携ボタン1回で自動生成</small>
-                  </div>
-                  <div className="green-spec">
-                    最小権限 drive.file
-                    <small>専用シートのみアクセス</small>
-                  </div>
-                </div>
-              </article>
-
-              {/* Card 3: Interactive ToDo Sort */}
-              <article className="b-card span-7">
-                <div>
-                  <span className="b-kicker">ToDo管理</span>
-                  <h3>期限順・優先度順（高/中/低）で1タップ並び替え</h3>
-                  <p>未完了と完了済みをすっきり分離。日記からToDoへの変換や編集もワンタップ。</p>
-                </div>
-                <div className="todo-widget">
-                  <div className="todo-w-bar">
-                    <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-sub)' }}>
-                      並び替えを試す：
-                    </span>
-                    <div className="sort-pills">
-                      <button
-                        type="button"
-                        aria-pressed={widgetSort === 'due'}
-                        className={`sort-pill ${widgetSort === 'due' ? 'active' : ''}`}
-                        onClick={() => setWidgetSort('due')}
-                      >
-                        期限順
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={widgetSort === 'prio'}
-                        className={`sort-pill ${widgetSort === 'prio' ? 'active' : ''}`}
-                        onClick={() => setWidgetSort('prio')}
-                      >
-                        優先度順
-                      </button>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[
+                {
+                  icon: ClockIcon,
+                  badge: 'ハードル 1',
+                  problem: '「ちゃんとした文章を書こうとして止まる」',
+                  title: '1行・10秒。つぶやき感覚でOK',
+                  desc: 'タイトルも長文もいりません。「眠い」「コーヒーがおいしかった」の1行だけでも、あとから見返すと立派な日記になります。',
+                },
+                {
+                  icon: FeatherIcon,
+                  badge: 'ハードル 2',
+                  problem: '「書けない日が続くと、罪悪感で開かなくなる」',
+                  title: '間が空いても責めない、やさしい設計',
+                  desc: '連続記録が途切れてもペナルティなし。言葉が出ない日は天気の気分アイコンだけでも残せて、また書きたい日に戻ってこられます。',
+                },
+                {
+                  icon: ShieldCheckIcon,
+                  badge: 'ハードル 3',
+                  problem: '「専用アプリだと、いつか消えるのが不安」',
+                  title: '自分のGoogleドライブにずっと残る',
+                  desc: '書いた記録は最初からあなたのGoogleスプレッドシートへ。サービス終了や乗り換えに怯えず、安心して日々の言葉を残せます。',
+                },
+              ].map((item) => {
+                const IconComp = item.icon
+                return (
+                  <div
+                    key={item.title}
+                    className="bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="w-10 h-10 rounded-xl bg-[#EAF4EE] border border-[#CFE0D5] flex items-center justify-center text-[#1D6F42]">
+                          <IconComp className="w-5 h-5" />
+                        </div>
+                        <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#EAE5DA] text-[#555C57]">
+                          {item.badge}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#8A8E88] mb-2">{item.problem}</p>
+                      <h3 className="text-base sm:text-lg font-bold text-[#1F2421] mb-2 leading-snug">
+                        {item.title}
+                      </h3>
+                      <p className="text-sm text-[#555C57] leading-relaxed">{item.desc}</p>
                     </div>
                   </div>
-                  <div className="w-todo-list">
-                    {sortedWidgetTodos.map((t) => (
-                      <div key={t.title} className={`w-todo-item ${t.cls}`}>
-                        <span>{t.title}</span>
-                        <span className="w-todo-meta">
-                          <span
-                            className="mono"
-                            style={
-                              t.due === '今日'
-                                ? { color: '#E11D48', fontWeight: 700 }
-                                : undefined
-                            }
-                          >
-                            {t.due}
-                          </span>
-                          <span className={`prio-pill ${t.pill}`}>{t.prio}</span>
-                        </span>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* (C) 機能紹介セクション（Bentoグリッド） */}
+        <section
+          id="features"
+          className="py-16 sm:py-20 px-4 sm:px-6 border-t border-[#EAE5DA] bg-[#FAF9F5]"
+        >
+          <div className="max-w-6xl mx-auto">
+            <div className="max-w-2xl mb-10">
+              <p className="text-xs font-semibold tracking-widest text-[#1D6F42] uppercase mb-2">
+                FEATURES
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3">
+                毎日つづく、シンプルで安心な日記帳。
+              </h2>
+              <p className="text-sm sm:text-base text-[#555C57]">
+                紙の手帳のような心地よさと、自分のGoogleドライブに保存される安心感をひとつに。
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-6 gap-5">
+              {/* カード1：カレンダー＆天気の気分ログ */}
+              <div className="lg:col-span-4 bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between gap-6">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
+                    <CalendarIcon className="w-3.5 h-3.5" />
+                    <span>カレンダー＆気分ログ</span>
+                  </div>
+                  <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
+                    カレンダー＆天気の気分ログ
+                  </h3>
+                  <p className="text-sm text-[#555C57] leading-relaxed max-w-xl">
+                    毎日の気分を5段階の天気アイコンで記録。月の記入率や気分のリズムがカレンダーでひと目でわかります。
+                  </p>
+                </div>
+
+                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span className="text-xs font-bold text-[#1F2421]">
+                      {dates.year}年 {dates.month}月
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs text-[#555C57]">
+                        今月の記入率 <strong className="text-[#1D6F42]">68%</strong>
+                      </span>
+                      <div className="w-24 sm:w-32 h-2 rounded-full bg-[#E6E2D8] overflow-hidden">
+                        <div className="h-full w-[68%] rounded-full bg-[#1D6F42]" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1.5 text-center">
+                    {['日', '月', '火', '水', '木', '金', '土'].map((d) => (
+                      <div key={d} className="text-[10px] text-[#8A8E88] pb-1">
+                        {d}
+                      </div>
+                    ))}
+                    {dates.calendarCells.map((cell) => (
+                      <div
+                        key={cell.iso}
+                        className={`rounded-xl py-1.5 px-1 flex flex-col items-center justify-center min-h-[44px] border ${
+                          cell.today
+                            ? 'bg-[#EAF4EE] border-[#1D6F42] text-[#1F2421] font-bold'
+                            : cell.mood
+                              ? 'bg-white border-[#EAE5DA] text-[#1F2421]'
+                              : 'bg-transparent border-transparent text-[#A4A096]'
+                        }`}
+                      >
+                        <span className="text-[11px] leading-none mb-1">{cell.day}</span>
+                        {cell.mood ? (
+                          <MoodIcon
+                            level={cell.mood}
+                            size={14}
+                            active={cell.today}
+                            className={cell.today ? 'text-[#1D6F42]' : 'text-[#555C57]'}
+                          />
+                        ) : (
+                          <span className="w-3.5 h-3.5" />
+                        )}
                       </div>
                     ))}
                   </div>
                 </div>
-              </article>
+              </div>
 
-              {/* Card 4: Calendar */}
-              <article className="b-card span-5">
+              {/* カード2：日記もToDoも1タップ切替 */}
+              <div className="lg:col-span-2 bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between gap-5">
                 <div>
-                  <span className="b-kicker">月間カレンダー</span>
-                  <h3>気分と記入率がひと目でわかる</h3>
-                  <p>書いた日がカレンダーに点灯。未記入の日をタップすれば、そのまま追記できます。</p>
-                </div>
-                <div className="cal-widget">
-                  <div className="cal-top">
-                    <span>
-                      {demoDates.year}年 {demoDates.month}月
-                    </span>
-                    <span style={{ color: 'var(--green-dark)' }}>記入率 78%</span>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
+                    <CheckCircle2Icon className="w-3.5 h-3.5" />
+                    <span>1タップ切替</span>
                   </div>
-                  <div className="cal-bar-track">
-                    <div className="cal-bar-fill" />
-                  </div>
-                  <div className="cal-grid" aria-hidden="true">
-                    {demoDates.calendarCells.map((cell) => {
-                      const cls = cell.isToday
-                        ? 'cal-cell today'
-                        : cell.filledAmber
-                          ? 'cal-cell filled-amber'
-                          : cell.filled
-                            ? 'cal-cell filled'
-                            : 'cal-cell'
-                      return (
-                        <div key={cell.iso} className={cls}>
-                          {cell.day}
-                          {(cell.filled || cell.filledAmber) && <span className="cal-dot" />}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              </article>
-
-              {/* Card 5: Multi-device */}
-              <article
-                className="b-card span-12"
-                style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}
-              >
-                <div style={{ maxWidth: 520 }}>
-                  <span className="b-kicker">マルチデバイス同期</span>
-                  <h3>PCは見開き2画面、スマホはホーム画面から1タップ</h3>
-                  <p>
-                    同じGoogleアカウントで連携すれば、PC・iPhone・Androidのどこで書いても自動同期。オフライン時は端末へ保存し、復帰後に送信します。
+                  <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
+                    日記もToDoも1タップ切替
+                  </h3>
+                  <p className="text-sm text-[#555C57] leading-relaxed">
+                    思いついたメモを日記にも、期限・優先度つきのToDoにも。後から変換もできます。
                   </p>
                 </div>
-                <div className="device-pills">
-                  <span className="dev-pill">💻 PC見開きレイアウト（Ctrl+Enter記録）</span>
-                  <span className="dev-pill">📱 iPhone / Android ホーム画面追加（PWA）</span>
-                  <span className="dev-pill">🔄 タブ復帰で自動同期</span>
+
+                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-3.5 space-y-2">
+                  <div className="text-[11px] text-[#8A8E88] px-1 mb-1">
+                    クリックして完了を試せます
+                  </div>
+                  {bentoTodos.map((todo) => (
+                    <button
+                      key={todo.id}
+                      type="button"
+                      onClick={() => toggleBentoTodo(todo.id)}
+                      className="w-full text-left bg-white hover:bg-[#F7F5EF] rounded-xl border border-[#EAE5DA] p-2.5 flex items-start gap-2.5 transition-colors cursor-pointer"
+                    >
+                      {todo.done ? (
+                        <CheckCircle2Icon className="w-4 h-4 text-[#1D6F42] shrink-0 mt-0.5" />
+                      ) : (
+                        <CircleIcon className="w-4 h-4 text-[#B5B0A4] shrink-0 mt-0.5" />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div
+                          className={`text-xs font-medium truncate ${
+                            todo.done ? 'line-through text-[#8A8E88]' : 'text-[#1F2421]'
+                          }`}
+                        >
+                          {todo.text}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                              todo.priority === '高'
+                                ? 'bg-[#FDF0ED] text-[#B84A39]'
+                                : 'bg-[#F2EFE9] text-[#555C57]'
+                            }`}
+                          >
+                            優先度：{todo.priority}
+                          </span>
+                          <span className="text-[10px] text-[#8A8E88]">
+                            期限 {todo.due}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-              </article>
+              </div>
+
+              {/* カード3：保存先は、あなたのGoogleドライブ */}
+              <div
+                id="security"
+                className="lg:col-span-3 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6 shadow-[0_8px_24px_rgba(29,111,66,0.16)]"
+                style={{ backgroundColor: '#1D6F42', color: '#FFFFFF' }}
+              >
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-white text-xs font-semibold mb-4">
+                    <ShieldCheckIcon className="w-3.5 h-3.5" />
+                    <span>100% 自分のデータ</span>
+                  </div>
+                  <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight mb-2.5">
+                    保存先は、あなたのGoogleドライブ
+                  </h3>
+                  <p className="text-sm text-[#E4F2EA] leading-relaxed">
+                    開発者のサーバーに日記は保存しません。自分のシートだから、Excel出力もグラフ作成も、サービス終了を気にせずずっと自由です。
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5 backdrop-blur-xs">
+                    <div className="text-sm font-bold text-white mb-0.5">
+                      GAS・設定不要
+                    </div>
+                    <div className="text-xs text-[#D8EDE1]">
+                      連携ボタン1回で自動生成
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5 backdrop-blur-xs">
+                    <div className="text-sm font-bold text-white mb-0.5">
+                      最小権限 drive.file
+                    </div>
+                    <div className="text-xs text-[#D8EDE1]">
+                      専用シートのみアクセス
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* カード4：年別ファイル＆タブで自動整理 */}
+              <div className="lg:col-span-3 bg-white rounded-[20px] p-6 sm:p-7 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between gap-5">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
+                    <FolderOpenIcon className="w-3.5 h-3.5" />
+                    <span>自動でスッキリ整理</span>
+                  </div>
+                  <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
+                    年別ファイル＆タブで自動整理
+                  </h3>
+                  <p className="text-sm text-[#555C57] leading-relaxed">
+                    マイドライブに「Logpia {dates.year}」のように年別ファイルを作成。「日記」と「ToDo」タブにきれいに分かれて保存されます。
+                  </p>
+                </div>
+
+                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-4">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#555C57] mb-3">
+                    <span className="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-[#EAE5DA]">
+                      <FolderOpenIcon className="w-3.5 h-3.5 text-[#8A8E88]" />
+                      マイドライブ
+                    </span>
+                    <ChevronRightIcon className="w-3.5 h-3.5 text-[#A4A096]" />
+                    <span className="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-[#EAE5DA]">
+                      <FolderOpenIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
+                      Logpia
+                    </span>
+                    <ChevronRightIcon className="w-3.5 h-3.5 text-[#A4A096]" />
+                    <span className="inline-flex items-center gap-1 bg-[#EAF4EE] px-2.5 py-1 rounded-lg border border-[#CFE0D5] text-[#1D6F42] font-semibold">
+                      <FileSpreadsheetIcon className="w-3.5 h-3.5" />
+                      Logpia {dates.year}
+                    </span>
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-[#EAE5DA] p-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-1 rounded-lg bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-semibold">
+                        日記
+                      </span>
+                      <span className="px-3 py-1 rounded-lg bg-[#F2EFE9] border border-[#E6E2D8] text-[#555C57] text-xs font-medium">
+                        ToDo
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-[#8A8E88]">年ごとに自動作成</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* カード5：PC・iPhone・Androidで自動同期 */}
+              <div className="lg:col-span-3 bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between gap-5">
+                <div>
+                  <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
+                    PC・iPhone・Androidで自動同期
+                  </h3>
+                  <p className="text-sm text-[#555C57] leading-relaxed">
+                    ホーム画面に追加すればアプリ感覚で1タップ起動。外出先はスマホ、振り返りはPCでシームレスに使えます。
+                  </p>
+                </div>
+
+                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-4 flex items-center justify-around gap-3">
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div className="w-12 h-12 rounded-xl bg-white border border-[#E6E2D8] flex items-center justify-center shadow-xs">
+                      <LaptopIcon className="w-6 h-6 text-[#1F2421]" />
+                    </div>
+                    <span className="text-[11px] text-[#555C57] font-medium">
+                      PCブラウザ
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-[11px] font-semibold">
+                      <RefreshCwIcon className="w-3.5 h-3.5" />
+                      <span>同期済み</span>
+                    </div>
+                    <div className="w-20 h-px bg-[#CFE0D5]" />
+                  </div>
+
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div className="w-12 h-12 rounded-xl bg-white border border-[#E6E2D8] flex items-center justify-center shadow-xs">
+                      <SmartphoneIcon className="w-6 h-6 text-[#1F2421]" />
+                    </div>
+                    <span className="text-[11px] text-[#555C57] font-medium">
+                      スマホ PWA
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* カード6：タグ検索＆フィルタですぐ見つかる */}
+              <div className="lg:col-span-3 bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between gap-4">
+                <div>
+                  <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
+                    タグ検索＆フィルタですぐ見つかる
+                  </h3>
+                  <p className="text-sm text-[#555C57] leading-relaxed mb-4">
+                    本文キーワード・タグ・気分アイコンで瞬時に絞り込み。書きたいときに迷わず開ける軽快な動作です。
+                  </p>
+                </div>
+
+                <div className="bg-[#FAF9F5] rounded-xl border border-[#EAE5DA] p-3 space-y-2.5">
+                  <div className="bg-white rounded-lg border border-[#E6E2D8] px-3 py-1.5 flex items-center gap-2 text-xs text-[#8A8E88]">
+                    <SearchIcon className="w-3.5 h-3.5 text-[#8A8E88]" />
+                    <span>本文・タグで検索…</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-2.5 py-1 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-medium">
+                      #仕事
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-white border border-[#E6E2D8] text-[#555C57] text-xs">
+                      #学び
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E6E2D8] text-[#1F2421] text-xs font-medium">
+                      <MoodIcon level={4} size={14} active />
+                      よい
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* AI Direct Section (High Contrast Dark) */}
-        <section id="ai" className="ai-section">
-          <div className="container">
-            <div className="sec-head">
-              <h2>
+        {/* (D) AI連携セクション */}
+        <section
+          id="ai-integration"
+          className="py-16 sm:py-20 px-4 sm:px-6 border-y border-[#E6E2D8]"
+          style={{ backgroundColor: '#F2EFE9', color: '#1F2421' }}
+        >
+          <div className="max-w-6xl mx-auto">
+            <div className="max-w-3xl mb-8">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-widest uppercase text-[#1D6F42] mb-3">
+                <SparklesIcon className="w-3.5 h-3.5" />
+                <span>AI INTEGRATION</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#1F2421] leading-snug mb-3">
                 コピペ不要。
-                <br />
+                <br className="sm:hidden" />
                 いつものAIがスプレッドシートを直接読む。
               </h2>
-              <p>
-                Googleドライブに自動保存されるから、使っているAIからシートを選ぶだけで振り返り完了。
+              <p className="text-sm sm:text-base text-[#555C57] leading-relaxed">
+                自分のGoogleドライブに整った表でたまるから、普段使っているAIからシートを選ぶだけで日記の振り返りが完了します。
               </p>
             </div>
 
-            <div className="ai-logos">
-              <span className="ai-logo-pill">
-                <span className="dot" />
-                Gemini
-              </span>
-              <span className="ai-logo-pill">
-                <span className="dot" />
-                NotebookLM
-              </span>
-              <span className="ai-logo-pill">
-                <span className="dot" />
-                ChatGPT
-              </span>
-              <span className="ai-logo-pill">
-                <span className="dot" />
-                Claude
-              </span>
-              <span className="ai-logo-pill">
-                <span className="dot" />
-                Meta Muse
-              </span>
+            <div className="mb-6">
+              <div className="bg-white border border-[#E6E2D8] rounded-2xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-[0_2px_8px_rgba(31,36,33,0.02)]">
+                <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
+                  <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
+                    1
+                  </span>
+                  <span className="font-semibold">Logpiaで1行日記を記録</span>
+                </div>
+                <ArrowRightIcon className="w-4 h-4 text-[#A4A096] hidden sm:block shrink-0" />
+                <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
+                  <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
+                    2
+                  </span>
+                  <span className="font-semibold">Googleドライブに自動保存</span>
+                </div>
+                <ArrowRightIcon className="w-4 h-4 text-[#A4A096] hidden sm:block shrink-0" />
+                <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
+                  <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
+                    3
+                  </span>
+                  <span className="font-semibold">AIからシートを選ぶだけ</span>
+                </div>
+              </div>
+              <p className="text-xs text-[#555C57] mt-2.5 pl-1">
+                ※ドライブ連携がないプランでも、アプリ内の「AI用にコピー」ボタンでそのまま貼り付けできます
+              </p>
             </div>
 
-            <div className="ai-cards">
-              <div className="ai-card">
-                <h3>月末のがんばり要約</h3>
-                <div className="ai-prompt">「今月の良かったことと前進をまとめて」</div>
-                <p>短い1行メモから、忘れていたハイライトを自動抽出。</p>
-              </div>
-              <div className="ai-card">
-                <h3>気分の波を分析</h3>
-                <div className="ai-prompt">「落ち込んだ日と回復したきっかけは？」</div>
-                <p>気分ログと本文の表から、自分の回復パターンを発見。</p>
-              </div>
-              <div className="ai-card">
-                <h3>明日のToDo整理</h3>
-                <div className="ai-prompt">「未完了タスクから明日やる3つを提案して」</div>
-                <p>メモのモヤモヤと未完了ToDoをAIが優先整理。</p>
-              </div>
-              <div className="ai-card">
-                <h3>過去ログ検索＆ラジオ</h3>
-                <div className="ai-prompt">「去年の今頃、何に悩んでた？」</div>
-                <p>NotebookLMに入れれば、1年分の音声振り返りも可能。</p>
+            <div className="flex flex-wrap items-center gap-2 mb-8">
+              {['Gemini', 'NotebookLM', 'ChatGPT', 'Claude', 'Meta Muse'].map((ai) => (
+                <span
+                  key={ai}
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421] shadow-2xs"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#1D6F42]" />
+                  {ai}
+                </span>
+              ))}
+            </div>
+
+            <div className="bg-white border border-[#E6E2D8] rounded-[20px] p-4 sm:p-6 shadow-[0_4px_20px_rgba(31,36,33,0.04)] mb-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <div className="lg:col-span-5 flex flex-col gap-2.5">
+                  {AI_SCENARIOS.map((item) => {
+                    const isActive = item.id === activeAiId
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveAiId(item.id)}
+                        className={`text-left p-4 rounded-xl border transition-all cursor-pointer relative overflow-hidden ${
+                          isActive
+                            ? 'bg-[#EAF4EE] border-[#CFE0D5] shadow-2xs'
+                            : 'bg-white border-[#EAE5DA] hover:bg-[#FAF9F5]'
+                        }`}
+                      >
+                        {isActive && (
+                          <span className="absolute left-0 top-0 bottom-0 w-1 bg-[#1D6F42]" />
+                        )}
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span
+                            className={`text-sm ${
+                              isActive
+                                ? 'font-bold text-[#1D6F42]'
+                                : 'font-semibold text-[#1F2421]'
+                            }`}
+                          >
+                            {item.title}
+                          </span>
+                          <span
+                            className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                              isActive
+                                ? 'bg-white text-[#1D6F42] border border-[#CFE0D5]'
+                                : 'bg-[#F2EFE9] text-[#555C57]'
+                            }`}
+                          >
+                            {item.aiName}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#555C57] leading-relaxed">
+                          {item.subtitle}
+                        </p>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="lg:col-span-7 bg-[#FAF9F5] border border-[#EAE5DA] rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-[#E6E2D8]">
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421]">
+                        <FileSpreadsheetIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
+                        <span>Logpia {dates.year}（日記・ToDo）を参照中</span>
+                      </div>
+                      <span className="text-[11px] font-medium text-[#1D6F42] bg-[#EAF4EE] px-2.5 py-0.5 rounded-full">
+                        {activeScenario.aiName} の返答イメージ
+                      </span>
+                    </div>
+
+                    <div
+                      key={`prompt-${activeScenario.id}`}
+                      className="flex justify-end mb-5 animate-fade-slide"
+                    >
+                      <div className="bg-[#EFECE4] border border-[#E2DDD2] text-[#1F2421] font-medium px-4 py-2.5 rounded-2xl rounded-tr-sm text-sm max-w-[85%]">
+                        「{activeScenario.prompt}」
+                      </div>
+                    </div>
+
+                    <div
+                      key={`resp-${activeScenario.id}`}
+                      className="flex items-start gap-3 animate-fade-slide"
+                    >
+                      <div className="w-8 h-8 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] flex items-center justify-center shrink-0 mt-0.5">
+                        <SparklesIcon className="w-4 h-4 text-[#1D6F42]" />
+                      </div>
+                      <div className="flex-1 bg-white border border-[#E6E2D8] rounded-2xl rounded-tl-sm p-4 shadow-2xs">
+                        <p className="text-sm sm:text-[15px] text-[#1F2421] leading-relaxed mb-3.5">
+                          {activeScenario.responseLead}
+                        </p>
+                        <div className="bg-[#FAF9F5] border border-[#EAE5DA] rounded-xl p-3.5 space-y-2">
+                          {activeScenario.highlights.map((hl) => (
+                            <div
+                              key={hl}
+                              className="flex items-start gap-2 text-xs sm:text-sm text-[#1F2421]"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1D6F42] mt-1.5 shrink-0" />
+                              <span>{hl}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 pt-3 border-t border-[#E6E2D8] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#555C57]">
+                    <span>※左の項目をクリックすると返答例が切り替わります</span>
+                    <span className="text-[#1D6F42] font-medium">
+                      スプレッドシート形式だからAIが正確に読める
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="muse-banner">
-              <div>
-                <h3>Meta Muse と繋げば、毎週の振り返りまで自動化。</h3>
-                <p>コネクターからスプレッドシートを繋ぐだけで、聞きにいく手間すら不要になります。</p>
+            <div className="bg-white border border-[#CFE0D5] rounded-[20px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-[0_2px_12px_rgba(29,111,66,0.04)]">
+              <div className="max-w-2xl">
+                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EAF4EE] text-[#1D6F42] mb-2">
+                  さらに一歩先へ
+                </span>
+                <h3 className="text-base sm:text-lg font-bold text-[#1F2421] mb-1.5">
+                  AIエージェントと繋げば、毎週の振り返りまで自動化。
+                </h3>
+                <p className="text-xs sm:text-sm text-[#555C57] leading-relaxed">
+                  Meta Muse などのコネクターからスプレッドシートを繋ぐだけで、聞きにいく手間すら不要になります。
+                </p>
               </div>
-              <div className="muse-chips">
-                <span className="muse-chip">毎週日曜に自動要約</span>
-                <span className="muse-chip">カレンダー空き時間にToDo配置</span>
-                <span className="muse-chip">別タブへ気分グラフ生成</span>
+
+              <div className="flex flex-wrap gap-2 lg:justify-end shrink-0">
+                {[
+                  '毎週日曜に自動要約',
+                  'カレンダー空き時間にToDo配置',
+                  '別タブへ気分グラフ生成',
+                ].map((chip) => (
+                  <span
+                    key={chip}
+                    className="px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-xs font-medium text-[#1D6F42]"
+                  >
+                    {chip}
+                  </span>
+                ))}
               </div>
             </div>
           </div>
         </section>
 
-        {/* Compact FAQ */}
-        <section id="faq">
-          <div className="container">
-            <div className="sec-head">
-              <h2>よくある質問</h2>
-              <p>Google連携でも、ログインなしのお試しからでも始められます。</p>
+        {/* (D-2) よくある質問（FAQ）アコーディオン */}
+        <section id="faq" className="py-16 sm:py-20 px-4 sm:px-6 bg-[#FAF9F5]">
+          <div className="max-w-3xl mx-auto">
+            <div className="text-center mb-10">
+              <p className="text-xs font-semibold tracking-widest text-[#1D6F42] uppercase mb-2">
+                FAQ
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3">
+                よくある質問
+              </h2>
+              <p className="text-sm sm:text-base text-[#555C57]">
+                データ管理や権限、スマホでの使い方など、気になる点をまとめました。
+              </p>
             </div>
 
-            <div className="faq-grid">
-              <div className="faq-box">
-                <h3>無料で使えますか？</h3>
-                <p>
-                  はい。日記・ToDo・カレンダー・Googleスプレッドシート自動同期など基本機能はすべて無料、広告なしです。
-                </p>
-              </div>
-              <div className="faq-box">
-                <h3>日記の中身は開発者に見られますか？</h3>
-                <p>
-                  一切見られません。本文は開発者サーバーへ一切保存・ログ記録せず、専用シートのみを扱う最小権限（
-                  <code>drive.file</code>）であなたのGoogleドライブへ保存します。
-                </p>
-              </div>
-              <div className="faq-box">
-                <h3>GoogleフォームやGASの設定は必要ですか？</h3>
-                <p>
-                  不要です。設定画面からGoogle連携を押すだけで、自分のドライブに{' '}
-                  <code>SheetLog</code> フォルダと年別シートが自動作成されます。
-                </p>
-              </div>
-              <div className="faq-box">
-                <h3>スマホでもアプリみたいに動きますか？</h3>
-                <p>
-                  iPhone・Androidともに「ホーム画面に追加」でアプリ感覚で使え、PCとも同じGoogleアカウントで自動同期されます。
-                </p>
-              </div>
+            <div className="space-y-3">
+              {faqItems.map((item, index) => {
+                const isOpen = openFaqIndex === index
+                return (
+                  <div
+                    key={item.q}
+                    className={`bg-white rounded-2xl border transition-colors ${
+                      isOpen
+                        ? 'border-[#CFE0D5] shadow-[0_4px_16px_rgba(29,111,66,0.05)]'
+                        : 'border-[#E6E2D8]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIndex(isOpen ? -1 : index)}
+                      aria-expanded={isOpen}
+                      className="w-full px-5 sm:px-6 py-4 sm:py-5 text-left flex items-center justify-between gap-4 cursor-pointer"
+                    >
+                      <span className="text-sm sm:text-base font-bold text-[#1F2421] leading-snug">
+                        {item.q}
+                      </span>
+                      <ChevronDownIcon
+                        className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180 text-[#1D6F42]' : 'text-[#8A8E88]'
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-5 sm:px-6 pb-5 pt-0 animate-fade-slide">
+                        <div className="pt-3 border-t border-[#F0ECE2] text-sm text-[#555C57] leading-relaxed">
+                          {item.a}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
         </section>
 
-        {/* Final CTA */}
-        <section className="cta-strip">
-          <div className="container">
-            <h2>まずは無料で、1行書いてみる。</h2>
-            <p>Googleログインですぐ同期も、ログインなしのお試し利用も選べます。</p>
-            <a href="/app" onClick={go('/app')} className="btn btn-green">
-              <span>{isReturning ? '記録を続ける' : 'SheetLog を開く'}</span>
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+        {/* (E) クロージングCTA */}
+        <section className="py-16 sm:py-20 px-4 sm:px-6 border-t border-[#EAE5DA] bg-[#F2EFE9]/60">
+          <div className="max-w-3xl mx-auto text-center">
+            <div className="inline-flex items-center justify-center mb-4">
+              <BrandMark size={48} />
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3">
+              今日から、あなたのGoogleドライブに
+              <br className="hidden sm:inline" />
+              いちばん続く日記帳を。
+            </h2>
+            <p className="text-sm sm:text-base text-[#555C57] mb-7">
+              まずはログインなしでお試しもOK。気に入ったらGoogle連携でそのまま引き継げます。
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleOpenApp}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white font-medium text-sm sm:text-base transition-colors shadow-sm cursor-pointer"
               >
-                <line x1="5" y1="12" x2="19" y2="12" />
-                <polyline points="12 5 19 12 12 19" />
-              </svg>
-            </a>
+                {!isReturning && (
+                  <span className="bg-white rounded-full p-1 flex items-center justify-center">
+                    <GoogleGIcon className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                <span>{primaryCtaLabel}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenApp}
+                className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 rounded-xl bg-white hover:bg-[#FAF9F5] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-base transition-colors cursor-pointer"
+              >
+                お試し画面を見てみる
+              </button>
+            </div>
           </div>
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="footer">
-        <div className="container footer-inner">
-          <div>
-            <strong>SheetLog</strong> · © {demoDates.year} Hidapia Studio
+      {/* フッター */}
+      <footer className="border-t border-[#EAE5DA] bg-[#FAF9F5] py-8 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#555C57]">
+          <div className="flex items-center gap-2">
+            <BrandMark size={24} />
+            <span className="font-serif-brand text-sm font-semibold text-[#1F2421]">
+              Logpia
+            </span>
+            <span className="text-[#8A8E88]">© {dates.year} Hidapia Studio</span>
           </div>
-          <div className="footer-links">
-            <a href="/app" onClick={go('/app')}>
-              アプリ
-            </a>
-            <a href="/privacy" onClick={go('/privacy')}>
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => onNavigate('/privacy')}
+              className="hover:text-[#1F2421] transition-colors cursor-pointer"
+            >
               プライバシーポリシー
-            </a>
-            <a href="/terms" onClick={go('/terms')}>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/terms')}
+              className="hover:text-[#1F2421] transition-colors cursor-pointer"
+            >
               利用規約
-            </a>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenApp}
+              className="text-[#1D6F42] font-medium hover:underline cursor-pointer"
+            >
+              アプリを開く
+            </button>
           </div>
         </div>
       </footer>

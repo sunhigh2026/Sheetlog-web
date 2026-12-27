@@ -41,6 +41,42 @@
   font-family: 'Noto Serif JP', 'Playfair Display', Georgia, serif;
 }
 
+.font-serif-brand {
+  font-family: 'Lora', 'Noto Serif JP', Georgia, serif;
+}
+
+@keyframes rowHighlight {
+  0% {
+    background-color: #DCECE2;
+    transform: translateY(-4px);
+    opacity: 0.4;
+  }
+  100% {
+    background-color: #FFFFFF;
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-row-add {
+  animation: rowHighlight 0.9s ease-out forwards;
+}
+
+@keyframes fadeSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide {
+  animation: fadeSlideIn 0.28s ease-out forwards;
+}
+
 /* Editorial paper card: crisp 16px corners, ultra-fine border, virtually flat */
 .paper-card {
   background-color: #FFFFFF;

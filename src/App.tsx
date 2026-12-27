@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
+import { BrandMark } from './components/BrandMark'
 import { EditDiaryModal, EditTodoModal } from './components/EditModals'
 import { Header } from './components/Header'
 import { LocalModeBanner } from './components/LocalModeBanner'
@@ -138,28 +139,10 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
         aria-live="polite"
         className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F7F6F2] text-[#78756E]"
       >
-        <span
-          className="grid h-10 w-10 place-items-center rounded-[11px] bg-[#0F9D58] text-white shadow-[0_6px_16px_rgba(15,157,88,0.22)]"
-          aria-hidden="true"
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="3" y="4" width="18" height="16" rx="2.5" />
-            <line x1="3" y1="9.5" x2="21" y2="9.5" />
-            <line x1="9.5" y1="9.5" x2="9.5" y2="20" />
-          </svg>
-        </span>
+        <BrandMark size={40} />
         <div className="flex items-center gap-2 text-[13px]">
           <span
-            className="h-3.5 w-3.5 animate-spin rounded-full border-[1.8px] border-[#0F9D58] border-t-transparent"
+            className="h-3.5 w-3.5 animate-spin rounded-full border-[1.8px] border-[#1D6F42] border-t-transparent"
             aria-hidden="true"
           />
           <span>読み込み中…</span>

@@ -17,15 +17,15 @@ import {
 import { generateUuid, getJapaneseWeekday, getYearFromDateString } from '../utils/date'
 
 const KEYS = {
-  diary: 'sheetlog_diary_cache_v1',
-  todo: 'sheetlog_todo_cache_v1',
-  tags: 'sheetlog_tags_v1',
-  spreadsheetUrl: 'sheetlog_spreadsheet_url_v1',
-  folderUrl: 'sheetlog_folder_url_v1',
-  lastSyncedAt: 'sheetlog_last_synced_v1',
-  wasConnected: 'sheetlog_was_connected_v1',
-  firstRecordTipDismissed: 'sheetlog_first_record_tip_dismissed_v1',
-  guestMode: 'sheetlog_guest_mode',
+  diary: 'logpia_diary_cache_v1',
+  todo: 'logpia_todo_cache_v1',
+  tags: 'logpia_tags_v1',
+  spreadsheetUrl: 'logpia_spreadsheet_url_v1',
+  folderUrl: 'logpia_folder_url_v1',
+  lastSyncedAt: 'logpia_last_synced_v1',
+  wasConnected: 'logpia_was_connected_v1',
+  firstRecordTipDismissed: 'logpia_first_record_tip_dismissed_v1',
+  guestMode: 'logpia_guest_mode',
 } as const
 
 function safeReadJson<T>(key: string, fallback: T): T {
@@ -356,7 +356,7 @@ export function clearSyncMetadataOnDisconnect(): void {
 }
 
 /**
- * Shared-PC privacy protection: removes all SheetLog cache and settings keys from localStorage.
+ * Shared-PC privacy protection: removes all Logpia cache and settings keys from localStorage.
  */
 export function clearAllLocalData(): void {
   try {

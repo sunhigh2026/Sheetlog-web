@@ -87,16 +87,16 @@ export function Header({
   return (
     <header className="sticky top-0 z-30 bg-[#F7F6F2]/92 backdrop-blur-md lg:border-b lg:border-[#E6E3DA]/70">
       <div className="mx-auto flex h-14 max-w-[600px] items-center justify-between px-4 sm:px-5 lg:h-16 lg:max-w-[1100px] lg:px-8">
-        {/* Left: Android-matched icon only on mobile; icon + subtle SheetLog wordmark on PC */}
+        {/* Left: Android-matched icon only on mobile; icon + subtle Logpia wordmark on PC */}
         <button
           type="button"
           onClick={() => onSelectTab('home')}
-          aria-label="SheetLog ホーム"
+          aria-label="Logpia ホーム"
           className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
         >
           <BrandMark size={34} className="lg:h-[30px] lg:w-[30px]" />
-          <span className="hidden font-brand text-[18px] font-medium tracking-[0.05em] text-[#232220] lg:inline">
-            SheetLog
+          <span className="hidden font-serif-brand text-[19px] font-semibold tracking-tight text-[#1F2421] lg:inline">
+            Logpia
           </span>
         </button>
 

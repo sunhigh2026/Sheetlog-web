@@ -24,8 +24,8 @@ export type { PullYearResponse, SheetTabName, SyncPriority, SyncRecord }
 const DRIVE_API = 'https://www.googleapis.com/drive/v3'
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets'
 
-const FOLDER_NAME = 'SheetLog'
-const YEAR_FILE_RE = /^SheetLog (\d{4})$/
+const FOLDER_NAME = 'Logpia'
+const YEAR_FILE_RE = /^Logpia (\d{4})$/
 
 export interface SchemaMismatchDetails {
   fileName: string
@@ -102,7 +102,7 @@ function makeSchemaMismatchError(
   tabName: SheetTabName,
   actualHeaderRow: unknown[],
 ): SheetsApiError {
-  const fileName = `SheetLog ${year}`
+  const fileName = `Logpia ${year}`
   const expectedHeaders = [...getExpectedHeaders(tabName)]
   const actualHeaders = actualHeaderRow.map((cell) => String(cell ?? '').trim())
   const message = `スプレッドシート（${fileName} / ${tabName}）の列構成が変更されているため同期を一時停止しました。データ保護のため、スプレッドシートの『ファイル → 変更履歴』から元の列構成へ戻してください。`
@@ -172,7 +172,7 @@ async function googleFetch<T>(accessToken: string, url: string, init: RequestIni
   return (await res.json()) as T
 }
 
-async function findSheetLogFolder(accessToken: string): Promise<string | null> {
+async function findLogpiaFolder(accessToken: string): Promise<string | null> {
   const rootQuery = `'root' in parents and name = '${escapeDriveQuery(FOLDER_NAME)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
   const rootList = await googleFetch<{ files?: DriveFileMeta[] }>(
     accessToken,
@@ -191,8 +191,8 @@ async function findSheetLogFolder(accessToken: string): Promise<string | null> {
   return fallbackList.files?.[0]?.id ?? null
 }
 
-async function ensureSheetLogFolder(accessToken: string): Promise<string> {
-  const existing = await findSheetLogFolder(accessToken)
+async function ensureLogpiaFolder(accessToken: string): Promise<string> {
+  const existing = await findLogpiaFolder(accessToken)
   if (existing) return existing
 
   const created = await googleFetch<DriveFileMeta>(
@@ -428,8 +428,8 @@ async function ensureYearSpreadsheet(
     return { spreadsheetId: existingId, sheets: updatedSheets }
   }
 
-  // Create new spreadsheet in SheetLog folder (compatible with drive.file minimal scope)
-  const fileName = `SheetLog ${year}`
+  // Create new spreadsheet in Logpia folder (compatible with drive.file minimal scope)
+  const fileName = `Logpia ${year}`
   const created = await googleFetch<DriveFileMeta>(
     accessToken,
     `${DRIVE_API}/files?fields=id,name`,
@@ -724,7 +724,7 @@ export async function pullYear(
   options?: { includePrevYearTodos?: boolean },
 ): Promise<PullYearResponse> {
   const syncedAt = new Date().toISOString()
-  const folderId = await findSheetLogFolder(accessToken)
+  const folderId = await findLogpiaFolder(accessToken)
   if (!folderId) {
     return {
       year,
@@ -809,7 +809,7 @@ export async function pushBatchAndPull(
     return pullYear(accessToken, targetYear, options)
   }
 
-  const folderId = await ensureSheetLogFolder(accessToken)
+  const folderId = await ensureLogpiaFolder(accessToken)
   const yearFiles = await listYearSpreadsheets(accessToken, folderId)
 
   // Group changes by (year, tabName) so conversions (diary <-> todo) delete from source tab and append to target tab

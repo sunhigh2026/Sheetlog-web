@@ -20,7 +20,7 @@ export function TermsPage({ onNavigate }: LegalPageProps) {
           >
             <BrandMark size={28} />
             <span className="font-brand text-[18px] font-medium tracking-[0.05em] text-[#232220]">
-              SheetLog
+              Logpia
             </span>
           </a>
           <a
@@ -50,7 +50,7 @@ export function TermsPage({ onNavigate }: LegalPageProps) {
           <section className="space-y-2.5 text-[14px] leading-[1.85] text-[#4B4944]">
             <h2 className="text-[15.5px] font-semibold text-[#232220]">1. サービスの提供</h2>
             <p>
-              本サービス「SheetLog」は、Hidapia Studio（以下「運営者」）が無償かつ現状有姿（AS-IS）で提供する日記・ToDo管理Webアプリケーションです。
+              本サービス「Logpia」は、Hidapia Studio（以下「運営者」）が無償かつ現状有姿（AS-IS）で提供する日記・ToDo管理Webアプリケーションです。
             </p>
             <p>
               運営者は、本サービスの無期限の継続提供や特定目的への適合性、完全な無停止稼働を保証するものではありません。ただし、Google連携により記録されたデータはお客様ご自身のGoogleドライブ上のスプレッドシートへ保存されるため、万が一本サービスの提供を終了した場合でも、お客様の記録データ自体はそのままGoogleドライブ上に残ります。

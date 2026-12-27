@@ -383,7 +383,7 @@ export function ComposerCard({
       <div className="relative mt-3">
         <textarea
           ref={textareaRef}
-          id="sheetlog-composer-body"
+          id="logpia-composer-body"
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={handleKeyDown}

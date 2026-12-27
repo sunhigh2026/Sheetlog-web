@@ -261,7 +261,7 @@ export function formatDiariesForAi(entries: DiaryEntry[], scopeLabel: string): s
     return (a.time || '').localeCompare(b.time || '')
   })
 
-  const header = `# SheetLog 日記まとめ（${scopeLabel}・${ordered.length}件）`
+  const header = `# Logpia 日記まとめ（${scopeLabel}・${ordered.length}件）`
   const blocks = ordered.map((e) => {
     const heading =
       e.dateUnknown || !e.date

@@ -80,23 +80,23 @@ describe('OAuth scopes and secrets', () => {
 describe('CSRF and origin checks', () => {
   it('enforces strict same-origin matching with Referer fallback and fail-closed default', () => {
     const makeReq = (headers: Record<string, string>) =>
-      new Request('https://sheetlog.example.com/api/sync/push', {
+      new Request('https://logpia.hidapia.com/api/sync/push', {
         method: 'POST',
         headers,
       })
 
     expect(isSameOriginMutation(makeReq({}))).toBe(false)
-    expect(isSameOriginMutation(makeReq({ Origin: 'https://sheetlog.example.com' }))).toBe(true)
+    expect(isSameOriginMutation(makeReq({ Origin: 'https://logpia.hidapia.com' }))).toBe(true)
     expect(isSameOriginMutation(makeReq({ Origin: 'https://evil.example.com' }))).toBe(false)
     expect(
-      isSameOriginMutation(makeReq({ Referer: 'https://sheetlog.example.com/app' })),
+      isSameOriginMutation(makeReq({ Referer: 'https://logpia.hidapia.com/app' })),
     ).toBe(true)
     expect(isSameOriginMutation(makeReq({ Referer: 'https://evil.example.com/app' }))).toBe(false)
     expect(isSameOriginMutation(makeReq({ Referer: 'not-a-valid-url' }))).toBe(false)
     expect(
       isSameOriginMutation(
         makeReq({
-          Origin: 'https://sheetlog.example.com',
+          Origin: 'https://logpia.hidapia.com',
           'Sec-Fetch-Site': 'cross-site',
         }),
       ),
@@ -106,21 +106,21 @@ describe('CSRF and origin checks', () => {
   it('blocks navigate mode and cross-site GET API calls', () => {
     expect(
       isSameOriginApiGet(
-        new Request('https://sheetlog.example.com/api/sync/pull?year=2026', {
+        new Request('https://logpia.hidapia.com/api/sync/pull?year=2026', {
           headers: { 'Sec-Fetch-Mode': 'navigate' },
         }),
       ),
     ).toBe(false)
     expect(
       isSameOriginApiGet(
-        new Request('https://sheetlog.example.com/api/sync/pull?year=2026', {
+        new Request('https://logpia.hidapia.com/api/sync/pull?year=2026', {
           headers: { 'Sec-Fetch-Site': 'cross-site' },
         }),
       ),
     ).toBe(false)
     expect(
       isSameOriginApiGet(
-        new Request('https://sheetlog.example.com/api/sync/pull?year=2026', {
+        new Request('https://logpia.hidapia.com/api/sync/pull?year=2026', {
           headers: { 'Sec-Fetch-Site': 'same-origin' },
         }),
       ),
@@ -134,7 +134,7 @@ describe('withSecurityHeaders middleware', () => {
     baseHeaders.append('Set-Cookie', 'a=1; Path=/; HttpOnly')
     baseHeaders.append('Set-Cookie', 'b=2; Path=/')
     const base = new Response('ok', { status: 200, headers: baseHeaders })
-    const secured = withSecurityHeaders(new Request('https://sheetlog.example.com/app'), base)
+    const secured = withSecurityHeaders(new Request('https://logpia.hidapia.com/app'), base)
 
     expect(secured.headers.get('X-Content-Type-Options')).toBe('nosniff')
     expect(secured.headers.get('X-Frame-Options')).toBe('DENY')

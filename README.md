@@ -1,4 +1,4 @@
-# SheetLog Web
+# Logpia Web
 
 「**アプリが終わっても、日記は終わらない。**」  
 自分の Google スプレッドシートに自動で貯まる、無料・広告なし・データベースレスの日記＆ToDoアプリ（PWA）です。
@@ -8,7 +8,7 @@
 ## ルーティング構成（Cloudflare Workers Static Assets）
 
 - `/`：ランディングページ（LP）
-- `/app`：SheetLog アプリ本体（Home・日記・ToDo・設定）
+- `/app`：Logpia アプリ本体（Home・日記・ToDo・設定）
 - `/privacy`：プライバシーポリシー
 - `/terms`：利用規約
 - `/api/auth/*`：Google OAuth 2.0 認証（`login` / `callback` / `me` / `logout`）
@@ -18,7 +18,7 @@
 
 ## Googleスプレッドシート構造（A〜H列・年別ファイル）
 
-マイドライブ直下の `SheetLog` フォルダ内に、対象年ごとの `SheetLog YYYY`（例：`SheetLog 2026`）を自動作成します。
+マイドライブ直下の `Logpia` フォルダ内に、対象年ごとの `Logpia YYYY`（例：`Logpia 2026`）を自動作成します。
 
 | 列 | ヘッダー | 日記 | ToDo |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@
 
 | 変数名 | 用途 |
 | --- | --- |
-| `VITE_SITE_URL` | 本番オリジン（例：`https://sheetlog.example.com`）。指定時は `og:image` / `twitter:image` を絶対URL化し、`og:url` を挿入 |
+| `VITE_SITE_URL` | 本番オリジン（例：`https://logpia.hidapia.com`）。指定時は `og:image` / `twitter:image` を絶対URL化し、`og:url` を挿入 |
 | `VITE_CONTACT_EMAIL` | プライバシーポリシーのお問い合わせ先メールアドレス（未指定時は GitHub Issues を表示） |
 
 ローカル開発では `.dev.vars.example` を `.dev.vars` へコピーして設定し、本番では `npx wrangler secret put <KEY>`（または Cloudflare ダッシュボード）で登録します。

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheetlog-shell-v4'
+const CACHE_NAME = 'logpia-shell-v1'
 const SHELL_ASSETS = ['/', '/app', '/index.html', '/manifest.json', '/favicon.svg']
 
 self.addEventListener('install', (event) => {

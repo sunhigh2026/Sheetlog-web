@@ -11,10 +11,10 @@ function normalizePath(pathname: string): AppRoute {
 }
 
 const ROUTE_TITLES: Record<AppRoute, string> = {
-  '/': 'SheetLog｜Googleスプレッドシートに自動で貯まる日記・ToDoアプリ',
-  '/app': 'SheetLog',
-  '/privacy': 'プライバシーポリシー｜SheetLog',
-  '/terms': '利用規約｜SheetLog',
+  '/': 'Logpia｜Googleスプレッドシートに自動で貯まる日記・ToDoアプリ',
+  '/app': 'Logpia',
+  '/privacy': 'プライバシーポリシー｜Logpia',
+  '/terms': '利用規約｜Logpia',
 }
 
 export function usePathname() {

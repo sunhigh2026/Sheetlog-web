@@ -247,9 +247,9 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       }
       if (url.includes('/drive/v3/files') && method === 'GET') {
         if (url.includes('application%2Fvnd.google-apps.folder')) {
-          return jsonRes({ files: [{ id: 'folder-1', name: 'SheetLog' }] })
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
         }
-        return jsonRes({ files: [{ id: 'ss-2026', name: 'SheetLog 2026' }] })
+        return jsonRes({ files: [{ id: 'ss-2026', name: 'Logpia 2026' }] })
       }
       if (url.includes('fields=sheets.properties')) {
         return jsonRes({
@@ -302,20 +302,20 @@ describe('sheets parsing, schema guard, and manual rows', () => {
 
       if (url.includes('/drive/v3/files') && method === 'GET') {
         if (url.includes('application%2Fvnd.google-apps.folder')) {
-          return jsonRes({ files: folderCreated ? [{ id: 'folder-1', name: 'SheetLog' }] : [] })
+          return jsonRes({ files: folderCreated ? [{ id: 'folder-1', name: 'Logpia' }] : [] })
         }
         return jsonRes({
-          files: sheetCreated ? [{ id: 'ss-2027', name: 'SheetLog 2027' }] : [],
+          files: sheetCreated ? [{ id: 'ss-2027', name: 'Logpia 2027' }] : [],
         })
       }
       if (url.includes('/drive/v3/files') && method === 'POST') {
         const payload = JSON.parse(bodyStr ?? '{}') as { mimeType?: string }
         if (payload.mimeType === 'application/vnd.google-apps.folder') {
           folderCreated = true
-          return jsonRes({ id: 'folder-1', name: 'SheetLog' })
+          return jsonRes({ id: 'folder-1', name: 'Logpia' })
         }
         sheetCreated = true
-        return jsonRes({ id: 'ss-2027', name: 'SheetLog 2027' })
+        return jsonRes({ id: 'ss-2027', name: 'Logpia 2027' })
       }
       if (url.includes('fields=sheets.properties')) {
         return jsonRes({
@@ -396,9 +396,9 @@ describe('sheets parsing, schema guard, and manual rows', () => {
 
       if (url.includes('/drive/v3/files') && method === 'GET') {
         if (url.includes('application%2Fvnd.google-apps.folder')) {
-          return jsonRes({ files: [{ id: 'folder-1', name: 'SheetLog' }] })
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
         }
-        return jsonRes({ files: [{ id: 'ss-2026', name: 'SheetLog 2026' }] })
+        return jsonRes({ files: [{ id: 'ss-2026', name: 'Logpia 2026' }] })
       }
       if (url.includes('fields=sheets.properties')) {
         return jsonRes({
@@ -486,12 +486,12 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       const url = String(input)
       if (url.includes('/drive/v3/files')) {
         if (url.includes('application%2Fvnd.google-apps.folder')) {
-          return jsonRes({ files: [{ id: 'folder-1', name: 'SheetLog' }] })
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
         }
         return jsonRes({
           files: [
-            { id: 'ss-2026', name: 'SheetLog 2026' },
-            { id: 'ss-2027', name: 'SheetLog 2027' },
+            { id: 'ss-2026', name: 'Logpia 2026' },
+            { id: 'ss-2027', name: 'Logpia 2027' },
           ],
         })
       }
@@ -540,9 +540,9 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       const method = init?.method ?? 'GET'
       if (url.includes('/drive/v3/files') && method === 'GET') {
         if (url.includes('application%2Fvnd.google-apps.folder')) {
-          return jsonRes({ files: [{ id: 'folder-1', name: 'SheetLog' }] })
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
         }
-        return jsonRes({ files: [{ id: 'ss-2026', name: 'SheetLog 2026' }] })
+        return jsonRes({ files: [{ id: 'ss-2026', name: 'Logpia 2026' }] })
       }
       if (url.includes('fields=sheets.properties')) {
         return jsonRes({
@@ -601,9 +601,9 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       const url = String(input)
       if (url.includes('/drive/v3/files')) {
         if (url.includes('application%2Fvnd.google-apps.folder')) {
-          return jsonRes({ files: [{ id: 'folder-1', name: 'SheetLog' }] })
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
         }
-        return jsonRes({ files: [{ id: 'ss-2026', name: 'SheetLog 2026' }] })
+        return jsonRes({ files: [{ id: 'ss-2026', name: 'Logpia 2026' }] })
       }
       if (url.includes('fields=sheets.properties')) {
         return jsonRes({

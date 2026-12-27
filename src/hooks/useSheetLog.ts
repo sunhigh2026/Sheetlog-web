@@ -930,7 +930,7 @@ export function useSheetLog() {
   }, [])
 
   /**
-   * Shared-PC safe logout: revokes Google session via Worker and clears ALL SheetLog data from localStorage.
+   * Shared-PC safe logout: revokes Google session via Worker and clears ALL Logpia data from localStorage.
    */
   const disconnectGoogle = useCallback(async () => {
     if (pushTimerRef.current !== null) {

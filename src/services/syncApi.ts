@@ -32,7 +32,7 @@ export interface PullYearPayload {
 
 export function hasAuthHintCookie(): boolean {
   if (typeof document === 'undefined') return false
-  return document.cookie.split(';').some((part) => part.trim() === 'sheetlog_auth_hint=1')
+  return document.cookie.split(';').some((part) => part.trim() === 'logpia_auth_hint=1')
 }
 
 export class SyncApiError extends Error {

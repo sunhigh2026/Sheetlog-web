@@ -369,7 +369,7 @@ export function SettingsView({
               現在は端末内のみで記録を保存しています。Googleアカウントを連携すると、ご自身のGoogleドライブへ自動保存され、スマートフォンやPCから同じ記録を開けます。
             </p>
             <p className="border-t border-[#F0EEE7] pt-3 text-[12px] leading-[1.7] text-[#8A877F]">
-              本文は開発者のサーバーには保存されません。SheetLogが作成した専用スプレッドシートのみにアクセスし、連携前に書いた記録も消さずに自動で統合されます。
+              本文は開発者のサーバーには保存されません。Logpiaが作成した専用スプレッドシートのみにアクセスし、連携前に書いた記録も消さずに自動で統合されます。
             </p>
             <button
               type="button"

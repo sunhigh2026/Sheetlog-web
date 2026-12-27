@@ -34,9 +34,9 @@ interface GoogleUserInfo {
   picture?: string
 }
 
-export const SESSION_COOKIE_NAME = 'sheetlog_session'
-export const SESSION_HINT_COOKIE_NAME = 'sheetlog_auth_hint'
-export const OAUTH_STATE_COOKIE_NAME = 'sheetlog_oauth_state'
+export const SESSION_COOKIE_NAME = 'logpia_session'
+export const SESSION_HINT_COOKIE_NAME = 'logpia_auth_hint'
+export const OAUTH_STATE_COOKIE_NAME = 'logpia_oauth_state'
 export const GOOGLE_OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'openid',

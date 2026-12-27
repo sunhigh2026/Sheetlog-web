@@ -1,6 +1,6 @@
 {
-  "name": "SheetLog",
-  "short_name": "SheetLog",
+  "name": "Logpia",
+  "short_name": "Logpia",
   "description": "自分のGoogleスプレッドシートに自動で貯まる、無料の日記・ToDoアプリ。",
   "start_url": "/app",
   "scope": "/",

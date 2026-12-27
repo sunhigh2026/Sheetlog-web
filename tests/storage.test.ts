@@ -54,15 +54,15 @@ describe('storage guest mode helpers', () => {
     expect(loadGuestMode()).toBe(false)
 
     saveGuestMode(true)
-    expect(globalThis.localStorage.getItem('sheetlog_guest_mode')).toBe('true')
+    expect(globalThis.localStorage.getItem('logpia_guest_mode')).toBe('true')
     expect(loadGuestMode()).toBe(true)
 
     saveGuestMode(false)
-    expect(globalThis.localStorage.getItem('sheetlog_guest_mode')).toBeNull()
+    expect(globalThis.localStorage.getItem('logpia_guest_mode')).toBeNull()
     expect(loadGuestMode()).toBe(false)
   })
 
-  it('removes guest mode flag along with all SheetLog keys on clearAllLocalData', () => {
+  it('removes guest mode flag along with all Logpia keys on clearAllLocalData', () => {
     saveGuestMode(true)
     saveTags(['仕事', '日常'])
     saveCachedDiary([
@@ -83,9 +83,9 @@ describe('storage guest mode helpers', () => {
 
     clearAllLocalData()
 
-    expect(globalThis.localStorage.getItem('sheetlog_guest_mode')).toBeNull()
-    expect(globalThis.localStorage.getItem('sheetlog_tags_v1')).toBeNull()
-    expect(globalThis.localStorage.getItem('sheetlog_diary_cache_v1')).toBeNull()
+    expect(globalThis.localStorage.getItem('logpia_guest_mode')).toBeNull()
+    expect(globalThis.localStorage.getItem('logpia_tags_v1')).toBeNull()
+    expect(globalThis.localStorage.getItem('logpia_diary_cache_v1')).toBeNull()
     expect(loadGuestMode()).toBe(false)
   })
 })
