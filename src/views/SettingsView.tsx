@@ -429,7 +429,7 @@ export function SettingsView({
             を押すとそのまま記録できます。
           </li>
           <li>日記やToDoのカードをタップすると、編集や相互変換（「ToDoへ変換」「日記へ変換」）ができます。</li>
-          <li>日記タブの「AI用にコピー」を使うと、GeminiやNotebookLMへそのまま貼って振り返れます。</li>
+          <li>日記タブの「AI用にコピー」を使うと、GeminiやGemini notebookへそのまま貼って振り返れます。</li>
         </ul>
       </section>
 

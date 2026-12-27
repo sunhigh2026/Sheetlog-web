@@ -130,7 +130,7 @@ export function DiaryView({
       document.execCommand('copy')
       document.body.removeChild(el)
     }
-    onNotify('GeminiやNotebookLMにそのまま貼れます')
+    onNotify('GeminiやGemini notebookにそのまま貼れます')
   }
 
   const handleCopyScope = (scope: 'filtered' | 'week' | 'month') => {

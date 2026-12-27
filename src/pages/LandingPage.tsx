@@ -115,11 +115,11 @@ const AI_SCENARIOS = [
   {
     id: 'radio',
     title: '過去ログ検索＆ラジオ',
-    subtitle: '1年前の記録検索やNotebookLM音声振り返り',
+    subtitle: '1年前の記録検索やGemini notebook音声振り返り',
     prompt: '去年の今頃、何に悩んでた？',
-    aiName: 'NotebookLM',
+    aiName: 'Gemini notebook',
     responseLead:
-      '昨年の今頃も「スケジュールの詰め込みすぎ」で少し迷っていましたが、連休明けには「ゆっくり休めて最高」と記録しています。NotebookLMへ読み込めば、1年分の振り返りラジオも数分で生成できます。',
+      '昨年の今頃も「スケジュールの詰め込みすぎ」で少し迷っていましたが、連休明けには「ゆっくり休めて最高」と記録しています。Gemini notebookへ読み込めば、1年分の振り返りラジオも数分で生成できます。',
     highlights: [
       '去年のメモ：「予定を詰めすぎたかも…」と記録',
       '翌週のメモ：「スマホを置いて読書したら最高だった」',
@@ -1275,7 +1275,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mb-8">
-              {['Gemini', 'NotebookLM', 'ChatGPT', 'Claude'].map((ai) => (
+              {['Gemini', 'Gemini notebook', 'ChatGPT', 'Claude', 'Muse'].map((ai) => (
                 <span
                   key={ai}
                   className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421] shadow-2xs"
@@ -1390,9 +1390,34 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               </div>
             </div>
 
-            <p className="rounded-2xl border border-[#CFE0D5] bg-white px-5 py-3.5 text-center text-xs sm:text-sm text-[#555C57] leading-relaxed">
-              AIによっては、外部連携機能を使って定期的な振り返りに活かすこともできます。
-            </p>
+            <div className="bg-white border border-[#CFE0D5] rounded-[20px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-[0_2px_12px_rgba(29,111,66,0.04)]">
+              <div className="max-w-2xl">
+                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EAF4EE] text-[#1D6F42] mb-2">
+                  さらに一歩先へ
+                </span>
+                <h3 className="text-base sm:text-lg font-bold text-[#1F2421] mb-1.5">
+                  Google公式連携に対応したAIエージェントなら、毎週の振り返りまでおまかせ。
+                </h3>
+                <p className="text-xs sm:text-sm text-[#555C57] leading-relaxed">
+                  Geminiや対応AIエージェントからGoogleドライブを接続すれば、わざわざ開きに行かなくても、日曜夜の振り返りや予定整理まで自動で。※連携設定はあなたのAI側で行います。Logpiaが自動でAIへデータを送ることはありません。
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 lg:justify-end shrink-0">
+                {[
+                  '毎週の振り返りを自動で',
+                  '空き時間に予定を相談',
+                  '気分の変化をまとめて見直し',
+                ].map((chip) => (
+                  <span
+                    key={chip}
+                    className="px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-xs font-medium text-[#1D6F42]"
+                  >
+                    {chip}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
