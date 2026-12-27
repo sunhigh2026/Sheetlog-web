@@ -1,5 +1,6 @@
 import type { AppRoute } from '../hooks/usePathname'
 import type { SyncError } from '../types/sheetlog'
+import { SHOW_OAUTH_UNVERIFIED_NOTICE } from '../config'
 import { BrandMark } from './BrandMark'
 
 interface WelcomeScreenProps {
@@ -174,6 +175,31 @@ export function WelcomeScreen({
             <span>Googleでログインして始める</span>
           </button>
 
+          <p className="px-1 text-center text-[11.5px] leading-[1.55] text-[#555C57]">
+            ※Logpiaが作った日記ファイルだけを使います。あなたの写真や他の書類は一切見えません。
+          </p>
+
+          {SHOW_OAUTH_UNVERIFIED_NOTICE && (
+            <details className="rounded-xl border border-[#EAE5DA] bg-[#FAF9F5] px-3 py-2 text-[11.5px] leading-[1.6] text-[#555C57]">
+              <summary className="cursor-pointer select-none font-medium text-[#1F2421]">
+                初回ログイン時に「確認されていません」と出たときは？
+              </summary>
+              <div className="mt-2 space-y-1.5 border-t border-[#EAE5DA] pt-2">
+                <p className="font-medium text-[#1F2421]">
+                  初回だけ「このアプリはGoogleで確認されていません」と出ることがあります
+                </p>
+                <p>
+                  現在Googleの確認手続き中のため表示されますが、安全にご利用いただけます。
+                </p>
+                <ol className="list-decimal space-y-0.5 pl-4">
+                  <li>画面左下の<strong>「詳細」</strong>をクリック</li>
+                  <li>一番下の<strong>「Logpia（安全ではないページ）に移動」</strong>をクリック</li>
+                  <li>次の画面で<strong>「続行」</strong>を押すとログイン完了です</li>
+                </ol>
+              </div>
+            </details>
+          )}
+
           {/* Secondary guest trial action */}
           <button
             type="button"
@@ -184,7 +210,7 @@ export function WelcomeScreen({
           </button>
 
           <p className="px-1 text-center text-[11.5px] leading-[1.55] text-[#555C57]">
-            ※この端末のブラウザ内だけに保存され、外部には送信されません（あとからGoogle連携で引き継ぎ可能）
+            ※お試し中はブラウザ内に一時保存されます。ブラウザの履歴やデータを消すと記録も消えるため、長く残したいときはGoogle連携がおすすめです。
           </p>
         </div>
 

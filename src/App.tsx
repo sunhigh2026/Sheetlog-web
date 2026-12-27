@@ -307,6 +307,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
                 />
               ) : null
             }
+            showGuestHint={!sheetLog.user}
             onAddCustomTag={sheetLog.addCustomTag}
             onSubmitDiary={handleSubmitDiaryFromHome}
             onSubmitTodo={handleSubmitTodoFromHome}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BottomNav } from '../components/BottomNav'
 import { BrandMark } from '../components/BrandMark'
+import { SHOW_OAUTH_UNVERIFIED_NOTICE } from '../config'
 import { ComposerCard } from '../components/ComposerCard'
 import { DiaryCalendarCard } from '../components/DiaryCalendarCard'
 import {
@@ -137,7 +138,7 @@ function buildFaqItems(year: number) {
   return [
     {
       q: '本当に無料ですか？あとから課金されることはありませんか？',
-      a: 'はい、Logpia の基本機能（日記・ToDo記録、Googleスプレッドシート自動同期、タグ検索、AI用コピーなど）はすべて無料で使えます。データ保存先があなた自身のGoogleドライブなので、サーバー維持費がかからず無料で提供できています。',
+      a: '現在は基本機能を無料で提供しています。データ保存先があなた自身のGoogleドライブのため低コストで運営できており、事前のご案内なく勝手に課金されることはありません。',
     },
     {
       q: '書いた日記を開発者や他の人に見られることはありますか？',
@@ -147,6 +148,14 @@ function buildFaqItems(year: number) {
       q: 'Google連携すると、ドライブ内の他のファイルも見られてしまいますか？',
       a: `いいえ。Googleの最小権限スコープ（drive.file）のみを使用しているため、Logpia がアクセスできるのは Logpia 自身が作成した専用シート（Logpia ${year} など）だけです。ドライブ内にある他の書類や写真などは一切読み取れません。`,
     },
+    ...(SHOW_OAUTH_UNVERIFIED_NOTICE
+      ? [
+          {
+            q: 'ログイン時に「このアプリはGoogleで確認されていません」と出ました。大丈夫ですか？',
+            a: '現在Googleの確認手続き中のため表示されますが、安全にご利用いただけます。①画面左下の「詳細」をクリック → ②一番下の「Logpia（安全ではないページ）に移動」をクリック → ③次の画面で「続行」を押すとログイン完了です。（技術的な補足：Logpia は最小権限スコープ drive.file のみを要求しており、ドライブ内の他のファイルへは一切アクセスしません）',
+          },
+        ]
+      : []),
     {
       q: '作成されたスプレッドシートを自分で開いて編集したり、グラフを作ったりできますか？',
       a: 'はい、自由に活用できます。誤操作を防ぐため同期タブには警告付き保護をかけていますが、新しいタブを追加してグラフや集計表を作ったり、Excel形式で書き出したりするのは安全に行えます。万が一列を消してしまった場合も、同期を自動停止してデータを保護します。',
@@ -508,7 +517,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 に自動でたまる安心の日記帳です。
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-3 mb-7">
+              <div className="flex flex-col sm:flex-row gap-3 mb-2.5">
                 <button
                   type="button"
                   onClick={handleOpenApp}
@@ -530,12 +539,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 </button>
               </div>
 
+              <p className="text-xs text-[#555C57] mb-6 leading-relaxed">
+                ※Logpiaが作った日記ファイルだけを使います。あなたの写真や他の書類は一切見えません。
+              </p>
+
               {/* 3つの小チェック */}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-[#555C57]">
                 {[
                   'インストール不要・すぐ書ける',
-                  '100% 自分のGoogleドライブに保存',
-                  'ずっと無料・最小権限',
+                  'データの保存先は自分のGoogleドライブ',
+                  '現在は無料・他のファイルは見ません',
                 ].map((item) => (
                   <div key={item} className="flex items-center gap-1.5">
                     <CheckIcon className="w-4 h-4 text-[#1D6F42] shrink-0" />
@@ -1034,7 +1047,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-white text-xs font-semibold mb-4">
                     <ShieldCheckIcon className="w-3.5 h-3.5" />
-                    <span>100% 自分のデータ</span>
+                    <span>自分のGoogleドライブ保存</span>
                   </div>
                   <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight mb-2.5">
                     保存先は、あなたのGoogleドライブ
@@ -1047,18 +1060,18 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5 backdrop-blur-xs">
                     <div className="text-sm font-bold text-white mb-0.5">
-                      GAS・設定不要
+                      むずかしい設定はいりません
                     </div>
                     <div className="text-xs text-[#D8EDE1]">
-                      連携ボタン1回で自動生成
+                      最初のボタン1回で自動準備
                     </div>
                   </div>
                   <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5 backdrop-blur-xs">
                     <div className="text-sm font-bold text-white mb-0.5">
-                      最小権限 drive.file
+                      他のファイルは一切見ません
                     </div>
                     <div className="text-xs text-[#D8EDE1]">
-                      専用シートのみアクセス
+                      Logpia専用ファイルだけを使用
                     </div>
                   </div>
                 </div>
@@ -1141,8 +1154,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <div className="w-12 h-12 rounded-xl bg-white border border-[#E6E2D8] flex items-center justify-center shadow-xs">
                       <SmartphoneIcon className="w-6 h-6 text-[#1F2421]" />
                     </div>
-                    <span className="text-[11px] text-[#555C57] font-medium">
-                      スマホ PWA
+                    <span className="text-[11px] text-[#555C57] font-medium text-center leading-tight">
+                      スマホのホーム画面に追加OK
+                      <span className="block text-[10px] font-normal text-[#8A8E88]">
+                        ダウンロード不要で1タップ起動
+                      </span>
                     </span>
                   </div>
                 </div>
@@ -1190,17 +1206,15 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         >
           <div className="max-w-6xl mx-auto">
             <div className="max-w-3xl mb-8">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-widest uppercase text-[#1D6F42] mb-3">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-widest text-[#1D6F42] mb-3">
                 <SparklesIcon className="w-3.5 h-3.5" />
-                <span>AI INTEGRATION</span>
+                <span>おまけの楽しみ方（使いたい方だけ）</span>
               </div>
               <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#1F2421] leading-snug mb-3">
-                コピペ不要。
-                <br className="sm:hidden" />
-                いつものAIがスプレッドシートを直接読む。
+                慣れてきたら、AIに振り返りを手伝ってもらうことも。
               </h2>
               <p className="text-sm sm:text-base text-[#555C57] leading-relaxed">
-                自分のGoogleドライブに整った表でたまるから、普段使っているAIからシートを選ぶだけで日記の振り返りが完了します。
+                もちろん、普通に1行日記を書くだけでも十分です。もし使いたくなったら、普段のAIにシートを選ぶだけで「今月のよかったこと」などをまとめてもらえます。
               </p>
             </div>
 
@@ -1233,7 +1247,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mb-8">
-              {['Gemini', 'NotebookLM', 'ChatGPT', 'Claude', 'Meta Muse'].map((ai) => (
+              {['Gemini', 'NotebookLM', 'ChatGPT', 'Claude'].map((ai) => (
                 <span
                   key={ai}
                   className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421] shadow-2xs"
@@ -1348,34 +1362,9 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               </div>
             </div>
 
-            <div className="bg-white border border-[#CFE0D5] rounded-[20px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-[0_2px_12px_rgba(29,111,66,0.04)]">
-              <div className="max-w-2xl">
-                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EAF4EE] text-[#1D6F42] mb-2">
-                  さらに一歩先へ
-                </span>
-                <h3 className="text-base sm:text-lg font-bold text-[#1F2421] mb-1.5">
-                  AIエージェントと繋げば、毎週の振り返りまで自動化。
-                </h3>
-                <p className="text-xs sm:text-sm text-[#555C57] leading-relaxed">
-                  Meta Muse などのコネクターからスプレッドシートを繋ぐだけで、聞きにいく手間すら不要になります。
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2 lg:justify-end shrink-0">
-                {[
-                  '毎週日曜に自動要約',
-                  'カレンダー空き時間にToDo配置',
-                  '別タブへ気分グラフ生成',
-                ].map((chip) => (
-                  <span
-                    key={chip}
-                    className="px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-xs font-medium text-[#1D6F42]"
-                  >
-                    {chip}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <p className="rounded-2xl border border-[#CFE0D5] bg-white px-5 py-3.5 text-center text-xs sm:text-sm text-[#555C57] leading-relaxed">
+              AIによっては、外部連携機能を使って定期的な振り返りに活かすこともできます。
+            </p>
           </div>
         </section>
 

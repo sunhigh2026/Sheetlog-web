@@ -23,6 +23,7 @@ interface HomeViewProps {
   composerInitialDate?: string
   onResetComposerDate: () => void
   firstRecordBanner?: ReactNode
+  showGuestHint?: boolean
   onAddCustomTag: (tag: string) => void
   onSubmitDiary: (data: {
     date: string
@@ -57,6 +58,7 @@ export function HomeView({
   composerInitialDate,
   onResetComposerDate,
   firstRecordBanner,
+  showGuestHint,
   onAddCustomTag,
   onSubmitDiary,
   onSubmitTodo,
@@ -91,6 +93,11 @@ export function HomeView({
           onSubmitDiary={onSubmitDiary}
           onSubmitTodo={onSubmitTodo}
         />
+        {showGuestHint && !firstRecordBanner && (
+          <p className="px-1 text-center text-[11.5px] leading-relaxed text-[#78756E]">
+            ※今はブラウザに一時保存されます（データ消去で消えます）。あとからGoogle連携へ引き継げます。
+          </p>
+        )}
         {firstRecordBanner}
       </div>
 

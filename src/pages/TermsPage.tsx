@@ -1,4 +1,5 @@
 import { BrandMark } from '../components/BrandMark'
+import { LegalContactLink } from '../components/LegalContactLink'
 import type { AppRoute } from '../hooks/usePathname'
 
 interface LegalPageProps {
@@ -85,6 +86,18 @@ export function TermsPage({ onNavigate }: LegalPageProps) {
             <h2 className="text-[15.5px] font-semibold text-[#232220]">5. 規約の変更</h2>
             <p>
               運営者は必要に応じて本規約を変更できるものとし、変更後の規約は本ページに掲載された時点から効力を生じるものとします。
+            </p>
+          </section>
+
+          <section className="space-y-2.5 text-[14px] leading-[1.85] text-[#4B4944]">
+            <h2 className="text-[15.5px] font-semibold text-[#232220]">6. お問い合わせ</h2>
+            <p>
+              本規約や本サービスに関するお問い合わせは、以下よりご連絡ください。
+              <br />
+              運営者：Hidapia Studio
+              <br />
+              お問い合わせ先：
+              <LegalContactLink />
             </p>
           </section>
         </article>

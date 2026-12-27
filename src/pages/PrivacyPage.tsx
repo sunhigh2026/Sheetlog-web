@@ -1,4 +1,5 @@
 import { BrandMark } from '../components/BrandMark'
+import { LegalContactLink } from '../components/LegalContactLink'
 import type { AppRoute } from '../hooks/usePathname'
 
 interface LegalPageProps {
@@ -128,23 +129,7 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
               運営者：Hidapia Studio
               <br />
               お問い合わせ先：
-              {import.meta.env.VITE_CONTACT_EMAIL ? (
-                <a
-                  href={`mailto:${import.meta.env.VITE_CONTACT_EMAIL}`}
-                  className="text-[#5B7B6F] underline underline-offset-2"
-                >
-                  {import.meta.env.VITE_CONTACT_EMAIL}
-                </a>
-              ) : (
-                <a
-                  href="https://github.com/sunhigh2026/Sheetlog-web/issues"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#5B7B6F] underline underline-offset-2"
-                >
-                  Logpia Web お問い合わせ窓口（GitHub Issues）
-                </a>
-              )}
+              <LegalContactLink />
             </p>
           </section>
         </article>
