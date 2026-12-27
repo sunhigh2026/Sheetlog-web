@@ -85,8 +85,8 @@ export interface AddTodoInput {
   content: string
 }
 
-const FOCUS_SYNC_COOLDOWN_MS = 30_000
-const PUSH_DEBOUNCE_MS = 650
+const FOCUS_SYNC_COOLDOWN_MS = 5 * 60 * 1000
+const PUSH_DEBOUNCE_MS = 1500
 const MAX_PUSH_BATCH_SIZE = 200
 const DAY_CHECK_INTERVAL_MS = 60_000
 
@@ -490,7 +490,7 @@ export function useSheetLog() {
     }
   }, [syncWithServer])
 
-  // Auto-sync on online, focus, and visibilitychange (30s cooldown)
+  // Auto-sync on online, focus, and visibilitychange (5m cooldown)
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true)

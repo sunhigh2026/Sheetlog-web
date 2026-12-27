@@ -361,6 +361,18 @@ export function SettingsView({
                   </div>
                 </div>
               )}
+              <p className="mt-2.5 text-[11.5px] leading-relaxed text-[#8A877F]">
+                Googleアカウント側でもアクセス権を取り消す場合は、
+                <a
+                  href="https://myaccount.google.com/permissions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#5B7B6F] underline underline-offset-2 hover:opacity-80"
+                >
+                  Googleの権限設定画面 ↗
+                </a>
+                からいつでも解除できます。
+              </p>
             </div>
           </div>
         ) : (
