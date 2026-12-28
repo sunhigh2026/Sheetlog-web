@@ -8,6 +8,7 @@ import {
   formatDisplayDate,
   getStartOfWeekDate,
 } from '../utils/date'
+import { trackEvent } from '../utils/analytics'
 
 interface DiaryViewProps {
   today: string
@@ -134,6 +135,7 @@ export function DiaryView({
   }
 
   const handleCopyScope = (scope: 'filtered' | 'week' | 'month') => {
+    trackEvent('ai_copy_click', { range: scope })
     if (scope === 'week') {
       const start = getStartOfWeekDate(today)
       const list = diary.filter((e) => !e.dateUnknown && e.date >= start && e.date <= today)

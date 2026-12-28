@@ -29,6 +29,7 @@ export interface PullYearPayload {
   todoSpreadsheetUrl?: string | null
   folderId: string | null
   folderUrl: string | null
+  createdNewSpreadsheet?: boolean
   syncedAt: string
 }
 

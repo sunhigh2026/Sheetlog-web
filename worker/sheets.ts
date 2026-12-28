@@ -567,7 +567,7 @@ async function ensureYearSpreadsheet(
   folderId: string,
   year: number,
   folderFiles: FolderSpreadsheets,
-): Promise<{ spreadsheetId: string; sheets: SheetInfo[] }> {
+): Promise<{ spreadsheetId: string; sheets: SheetInfo[]; createdNew: boolean }> {
   const existingId = folderFiles.byYear.get(year) ?? null
   const result = await ensureSingleTabSpreadsheet(
     accessToken,
@@ -577,7 +577,11 @@ async function ensureYearSpreadsheet(
     existingId,
   )
   folderFiles.byYear.set(year, result.spreadsheetId)
-  return { spreadsheetId: result.spreadsheetId, sheets: result.sheets }
+  return {
+    spreadsheetId: result.spreadsheetId,
+    sheets: result.sheets,
+    createdNew: result.createdNew,
+  }
 }
 
 /**
@@ -684,7 +688,7 @@ async function ensureTodoSpreadsheet(
   folderId: string,
   currentYear: number,
   folderFiles: FolderSpreadsheets,
-): Promise<{ spreadsheetId: string; sheets: SheetInfo[] }> {
+): Promise<{ spreadsheetId: string; sheets: SheetInfo[]; createdNew: boolean }> {
   const result = await ensureSingleTabSpreadsheet(
     accessToken,
     folderId,
@@ -752,7 +756,11 @@ async function ensureTodoSpreadsheet(
     }
   }
 
-  return { spreadsheetId: result.spreadsheetId, sheets: result.sheets }
+  return {
+    spreadsheetId: result.spreadsheetId,
+    sheets: result.sheets,
+    createdNew: result.createdNew,
+  }
 }
 
 function detectLegacyTabs(sheets: SheetInfo[]): boolean {
@@ -854,6 +862,7 @@ async function readPullResult(
     includePrevYearTodos?: boolean
     ensuredDiarySheets?: SheetInfo[]
     ensuredTodoSheets?: SheetInfo[]
+    createdNewSpreadsheet?: boolean
   },
 ): Promise<PullYearResponse> {
   const availableYears = Array.from(folderFiles.byYear.keys()).sort((a, b) => a - b)
@@ -922,6 +931,7 @@ async function readPullResult(
     todoSpreadsheetUrl: todoFileId ? spreadsheetEditUrl(todoFileId) : null,
     folderId,
     folderUrl: folderViewUrl(folderId),
+    ...(options?.createdNewSpreadsheet ? { createdNewSpreadsheet: true } : {}),
     syncedAt,
   }
 }
@@ -999,6 +1009,7 @@ export async function pushBatchAndPull(
   const preparedBuckets: PreparedBucket[] = []
   let ensuredTargetDiarySheets: SheetInfo[] | undefined
   let ensuredTodoSheets: SheetInfo[] | undefined
+  let createdNewSpreadsheet = false
 
   for (const [year, bucketChanges] of diaryBuckets.entries()) {
     const hasWrites = bucketChanges.some((c) => c.syncStatus !== 'deleted')
@@ -1012,6 +1023,7 @@ export async function pushBatchAndPull(
       const ensured = await ensureYearSpreadsheet(accessToken, folderId, year, folderFiles)
       spreadsheetId = ensured.spreadsheetId
       sheets = ensured.sheets
+      if (ensured.createdNew) createdNewSpreadsheet = true
     }
 
     if (year === targetYear) ensuredTargetDiarySheets = sheets
@@ -1046,6 +1058,7 @@ export async function pushBatchAndPull(
       const ensured = await ensureTodoSpreadsheet(accessToken, folderId, targetYear, folderFiles)
       spreadsheetId = ensured.spreadsheetId
       sheets = ensured.sheets
+      if (ensured.createdNew) createdNewSpreadsheet = true
     }
 
     if (spreadsheetId && sheets) {
@@ -1216,5 +1229,6 @@ export async function pushBatchAndPull(
     includePrevYearTodos: options?.includePrevYearTodos,
     ensuredDiarySheets: ensuredTargetDiarySheets,
     ensuredTodoSheets,
+    createdNewSpreadsheet,
   })
 }

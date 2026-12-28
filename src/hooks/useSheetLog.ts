@@ -39,6 +39,7 @@ import {
   mergeYearTodos,
   type PushedRecordVersion,
 } from '../services/syncMerge'
+import { trackEvent } from '../utils/analytics'
 import {
   DEFAULT_TAGS,
   DIARY_SHEET_TITLE,
@@ -172,6 +173,7 @@ export function useSheetLog() {
   const lastAutoSyncAtRef = useRef(0)
   const pushTimerRef = useRef<number | null>(null)
   const loadedYearsRef = useRef<Set<number>>(new Set())
+  const firstSetupTrackedRef = useRef(false)
 
   useEffect(() => {
     diaryRef.current = diary
@@ -288,6 +290,14 @@ export function useSheetLog() {
         ),
       )
 
+      if (
+        payload.createdNewSpreadsheet &&
+        !spreadsheetUrlRef.current &&
+        !firstSetupTrackedRef.current
+      ) {
+        firstSetupTrackedRef.current = true
+        trackEvent('first_setup_complete')
+      }
       if (
         payload.spreadsheetUrl &&
         (payload.year === currentYearRef.current || !spreadsheetUrlRef.current)
@@ -575,6 +585,7 @@ export function useSheetLog() {
       }
 
       setDiary((prev) => sortDiaryEntriesDesc([entry, ...prev]))
+      trackEvent('log_submit')
       scheduleDebouncedPush()
     },
     [maybeShowFirstLocalTip, scheduleDebouncedPush],
@@ -709,6 +720,7 @@ export function useSheetLog() {
       }
 
       setTodos((prev) => [todo, ...prev])
+      trackEvent('todo_create')
       scheduleDebouncedPush()
     },
     [maybeShowFirstLocalTip, scheduleDebouncedPush],
@@ -765,6 +777,7 @@ export function useSheetLog() {
       const nextStatus: TodoStatus = previousStatus === '完了' ? '未完了' : '完了'
       const nextId = target.missingSheetId ? generateUuid() : target.id
       await updateTodoItem(id, { status: nextStatus }, nextId)
+      trackEvent('todo_toggle')
       return { nextId, previousStatus, nextStatus }
     },
     [updateTodoItem],
