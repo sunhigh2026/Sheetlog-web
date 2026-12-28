@@ -23,7 +23,7 @@ interface ComposerCardProps {
   onSubmitDiary: (data: {
     date: string
     time: string
-    mood: MoodLevel
+    mood: MoodLevel | null
     tags: string[]
     body: string
   }) => Promise<void>
@@ -55,7 +55,7 @@ export function ComposerCard({
   const [datePopoverOpen, setDatePopoverOpen] = useState(false)
 
   const [body, setBody] = useState('')
-  const [mood, setMood] = useState<MoodLevel>(3)
+  const [mood, setMood] = useState<MoodLevel | null>(null)
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState('')
   const [tagSuggestOpen, setTagSuggestOpen] = useState(false)
@@ -264,7 +264,7 @@ export function ComposerCard({
         setPriority(null)
         setDueDate(null)
       } else {
-        setMood(3)
+        setMood(null)
       }
       resetToNow()
       window.setTimeout(() => setJustSavedLabel(null), 1800)
@@ -602,9 +602,10 @@ export function ComposerCard({
         )}
       </div>
 
-      {/* Mood selector (Diary mode only) */}
+      {/* Mood selector (Diary mode only, optional toggle) */}
       {mode === 'diary' && (
-        <div className="mt-3.5" role="radiogroup" aria-label="気分を選択">
+        <div className="mt-3.5" role="group" aria-label="気分（任意）">
+          <p className="mb-1.5 text-[11px] text-[#A5A29A]">気分（任意）</p>
           <div className="grid grid-cols-5 gap-1">
             {MOOD_LIST.map((m) => {
               const selected = mood === m.level
@@ -613,9 +614,8 @@ export function ComposerCard({
                 <button
                   key={m.level}
                   type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setMood(m.level)}
+                  aria-pressed={selected}
+                  onClick={() => setMood((prev) => (prev === m.level ? null : m.level))}
                   className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5 transition-all duration-150 focus:outline-none ${
                     selected
                       ? isBest

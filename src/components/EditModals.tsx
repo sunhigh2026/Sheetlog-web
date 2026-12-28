@@ -179,7 +179,9 @@ export function EditDiaryModal({
           className="mt-3 w-full resize-y rounded-xl border border-[#E6E3DA] bg-[#FAF9F5] p-3 text-[14.5px] leading-[1.7] text-[#232220] focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
         />
 
-        <div className="mt-3 grid grid-cols-5 gap-1">
+        <div className="mt-3">
+          <p className="mb-1.5 text-[11px] text-[#8A877F]">気分（任意）</p>
+          <div className="grid grid-cols-5 gap-1" role="group" aria-label="気分（任意）">
           {MOOD_LIST.map((m) => {
             const selected = mood === m.level
             return (
@@ -201,6 +203,7 @@ export function EditDiaryModal({
               </button>
             )
           })}
+          </div>
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">

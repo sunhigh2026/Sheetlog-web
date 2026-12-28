@@ -54,7 +54,7 @@ interface DemoDiaryRow {
   datetime: string
   text: string
   tags: string[]
-  mood: MoodLevel
+  mood: MoodLevel | null
 }
 
 interface DemoTodoRow {
@@ -352,7 +352,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
   const handleSubmitDiary = async (data: {
     date: string
     time: string
-    mood: MoodLevel
+    mood: MoodLevel | null
     tags: string[]
     body: string
   }) => {
@@ -643,13 +643,17 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                                 <span className="tabular-nums">
                                   {demoDiaryRows[0].datetime.slice(11)}
                                 </span>
-                                <span>・</span>
-                                <MoodIcon
-                                  level={demoDiaryRows[0].mood}
-                                  size={13}
-                                  active
-                                />
-                                <span>{getMoodLabel(demoDiaryRows[0].mood)}</span>
+                                {demoDiaryRows[0].mood !== null && (
+                                  <>
+                                    <span>・</span>
+                                    <MoodIcon
+                                      level={demoDiaryRows[0].mood}
+                                      size={13}
+                                      active
+                                    />
+                                    <span>{getMoodLabel(demoDiaryRows[0].mood)}</span>
+                                  </>
+                                )}
                               </div>
                               <p className="text-[13px] leading-relaxed text-[#232220]">
                                 {demoDiaryRows[0].text}
@@ -683,9 +687,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                               <span className="tabular-nums">
                                 {row.datetime.slice(5)}
                               </span>
-                              <span>・</span>
-                              <MoodIcon level={row.mood} size={13} active />
-                              <span>{getMoodLabel(row.mood)}</span>
+                              {row.mood !== null && (
+                                <>
+                                  <span>・</span>
+                                  <MoodIcon level={row.mood} size={13} active />
+                                  <span>{getMoodLabel(row.mood)}</span>
+                                </>
+                              )}
                             </div>
                             <p className="text-[13px] leading-relaxed text-[#232220]">
                               {row.text}
@@ -856,7 +864,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                               {row.tags.join(', ') || '—'}
                             </td>
                             <td className="py-2 px-2.5 text-[#1D6F42] font-medium whitespace-nowrap">
-                              {row.mood}
+                              {row.mood ?? ''}
                             </td>
                           </tr>
                         ))}

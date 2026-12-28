@@ -807,7 +807,7 @@ export function useSheetLog() {
       await addDiaryEntry({
         date,
         time,
-        mood: 3,
+        mood: null,
         tags: item.tags,
         body: item.content,
       })

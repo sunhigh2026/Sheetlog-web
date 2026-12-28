@@ -237,7 +237,7 @@ export function DiaryCalendarCard({
                         />
                       ) : (
                         <span
-                          className="mb-1 h-1.5 w-1.5 rounded-full bg-[#5B7B6F]"
+                          className="mb-1 h-1.5 w-1.5 rounded-full bg-[#1D6F42]"
                           aria-hidden="true"
                         />
                       )}

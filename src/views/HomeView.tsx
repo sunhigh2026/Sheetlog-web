@@ -28,7 +28,7 @@ interface HomeViewProps {
   onSubmitDiary: (data: {
     date: string
     time: string
-    mood: MoodLevel
+    mood: MoodLevel | null
     tags: string[]
     body: string
   }) => Promise<void>
