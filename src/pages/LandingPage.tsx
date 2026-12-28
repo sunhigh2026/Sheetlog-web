@@ -12,8 +12,6 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CircleIcon,
-  ClockIcon,
-  FeatherIcon,
   FileSpreadsheetIcon,
   FolderOpenIcon,
   GoogleGIcon,
@@ -562,11 +560,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <span>インストール不要・Googleドライブに自動保存</span>
               </div>
 
-              <h1 className="text-[28px] sm:text-[34px] lg:text-[32px] xl:text-[36px] font-bold tracking-tight text-[#1F2421] leading-[1.3] mb-5">
+              <h1 className="font-serif-jp text-[28px] sm:text-[35px] lg:text-[33px] xl:text-[38px] font-bold tracking-[-0.02em] text-[#1F2421] leading-[1.35] mb-5">
                 毎日の日記を、あなたの
                 <br className="hidden sm:inline" />{' '}
                 <span className="whitespace-nowrap">
-                  <span className="text-[#1D6F42]">Googleスプレッドシート</span>へ。
+                  <span className="text-[#1D6F42] lp-amber-marker">Googleスプレッドシート</span>へ。
                 </span>
               </h1>
 
@@ -979,72 +977,65 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         {/* (B-2) 共感セクション：日記が続かなかった人こそ、使ってみてほしい。 */}
         <section
           id="why-continue"
-          className="scroll-mt-20 py-14 sm:py-18 px-4 sm:px-6 border-t border-[#EAE5DA]"
-          style={{ backgroundColor: '#F2EFE9' }}
+          className="scroll-mt-20 py-18 sm:py-24 px-4 sm:px-6 border-t border-[#DFD8C9]"
+          style={{ backgroundColor: '#EFECE3' }}
         >
           <div className="max-w-6xl mx-auto">
-            <div className="max-w-2xl mb-9">
-              <p className="text-xs font-semibold tracking-widest text-[#1D6F42] uppercase mb-2">
+            <div className="max-w-3xl mb-12 sm:mb-14">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-[#1D6F42] uppercase mb-3">
+                <span className="w-6 h-px bg-[#D49A5A]" aria-hidden="true" />
                 WHY LOGPIA
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3 leading-snug">
+              <h2 className="font-serif-jp text-[26px] sm:text-[34px] lg:text-[38px] font-bold text-[#1F2421] tracking-[-0.02em] mb-4 leading-[1.35]">
                 日記が続かなかった人こそ、
                 <br className="sm:hidden" />
                 使ってみてほしい。
               </h2>
-              <p className="text-sm sm:text-base text-[#555C57] leading-relaxed">
+              <p className="text-sm sm:text-base text-[#525853] leading-relaxed max-w-2xl">
                 「きれいに書かなきゃ」「毎日埋めなきゃ」と思うほど、日記は重たくなります。Logpia は、三日坊主になりやすいハードルを最初から全部なくしました。
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8 lg:gap-12">
               {[
                 {
-                  icon: ClockIcon,
-                  badge: 'ハードル 1',
+                  num: '01',
                   problem: '「夜にまとめて長文で振り返るのが大変」',
                   title: 'その場で1行。思いついた瞬間に記録',
                   desc: '1日の終わりに思い出して書く必要はありません。気づいたことや感じたことを、その場で1行サッと残すだけで、あとから見返すと立派な日記になります。',
                 },
                 {
-                  icon: FeatherIcon,
-                  badge: 'ハードル 2',
+                  num: '02',
                   problem: '「毎日書けないと意味がない気がする」',
                   title: '少しずつログが積み重なるのを楽しむ',
                   desc: '毎日埋めなくても大丈夫。書きたい日だけでも、ひと言だけでも、残したぶんだけ自分の足あとが少しずつ積み重なっていくのを楽しめます。',
                 },
                 {
-                  icon: ShieldCheckIcon,
-                  badge: 'ハードル 3',
+                  num: '03',
                   problem: '「専用アプリだと、いつか消えるのが不安」',
                   title: '自分のGoogleドライブにずっと残る',
                   desc: '書いた記録は最初からあなたのGoogleスプレッドシートへ。サービス終了や乗り換えに怯えず、安心して日々の言葉を残せます。',
                 },
-              ].map((item) => {
-                const IconComp = item.icon
-                return (
-                  <div
-                    key={item.title}
-                    className="bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between"
+              ].map((item) => (
+                <article
+                  key={item.title}
+                  className="pt-6 border-t-2 border-[#1F2421]/15 flex flex-col"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="font-serif-brand text-[42px] sm:text-[50px] font-semibold leading-none tracking-[-0.03em] text-[#C48540] mb-5 select-none"
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-4">
-                        <div className="w-10 h-10 rounded-xl bg-[#EAF4EE] border border-[#CFE0D5] flex items-center justify-center text-[#1D6F42]">
-                          <IconComp className="w-5 h-5" />
-                        </div>
-                        <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] text-[#7A5120]">
-                          {item.badge}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#5D645E] mb-2">{item.problem}</p>
-                      <h3 className="text-base sm:text-lg font-bold text-[#1F2421] mb-2 leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="text-sm text-[#555C57] leading-relaxed">{item.desc}</p>
-                    </div>
-                  </div>
-                )
-              })}
+                    {item.num}
+                  </span>
+                  <p className="text-xs font-medium text-[#5D645E] border-l-2 border-[#D49A5A]/70 pl-2.5 mb-3 leading-snug">
+                    {item.problem}
+                  </p>
+                  <h3 className="font-serif-jp text-lg sm:text-[19px] font-bold text-[#1F2421] mb-3 leading-[1.45]">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#525853] leading-[1.85]">{item.desc}</p>
+                </article>
+              ))}
             </div>
           </div>
         </section>
@@ -1052,18 +1043,19 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         {/* (C) 機能紹介セクション（Bentoグリッド） */}
         <section
           id="features"
-          className="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 border-t border-[#EAE5DA] bg-[#FAF9F5]"
+          className="scroll-mt-20 py-18 sm:py-24 px-4 sm:px-6 border-t border-[#E6E0D3] bg-[#FAF9F5]"
         >
           <div className="max-w-6xl mx-auto">
-            <div className="max-w-2xl mb-10">
-              <p className="text-xs font-semibold tracking-widest text-[#1D6F42] uppercase mb-2">
+            <div className="max-w-2xl mb-11">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-[#1D6F42] uppercase mb-3">
+                <span className="w-6 h-px bg-[#D49A5A]" aria-hidden="true" />
                 FEATURES
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3">
+              <h2 className="font-serif-jp text-[26px] sm:text-[34px] lg:text-[38px] font-bold text-[#1F2421] tracking-[-0.02em] mb-3 leading-[1.35]">
                 毎日つづく、シンプルで安心な日記帳。
               </h2>
-              <p className="text-sm sm:text-base text-[#555C57]">
-                紙の手帳のような心地よさと、自分のGoogleドライブに保存される安心感をひとつに。
+              <p className="text-sm sm:text-base text-[#525853] leading-relaxed">
+                開いてすぐ書ける手軽さと、自分のGoogleドライブに保存される安心感をひとつに。
               </p>
             </div>
 
@@ -1329,237 +1321,416 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         {/* (D) AI連携セクション */}
         <section
           id="ai-integration"
-          className="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 border-y border-[#E6E2D8]"
-          style={{ backgroundColor: '#F2EFE9', color: '#1F2421' }}
+          className="scroll-mt-20 relative overflow-hidden py-20 sm:py-28 px-4 sm:px-6 text-[#FAF9F5]"
+          style={{ backgroundColor: '#132118' }}
         >
-          <div className="max-w-6xl mx-auto">
-            <div className="max-w-3xl mb-8">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-widest text-[#7A5120] bg-[#FBF3E8] border border-[#ECD9BE] px-3 py-1 rounded-full mb-3">
+          {/* ほのかなアンバーデスクライト光と方眼テクスチャ */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-28 right-[-8%] w-[520px] h-[520px] rounded-full opacity-25 blur-3xl"
+            style={{ background: 'radial-gradient(circle, #D49A5A 0%, transparent 70%)' }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-32 left-[-10%] w-[460px] h-[460px] rounded-full opacity-20 blur-3xl"
+            style={{ background: 'radial-gradient(circle, #1D6F42 0%, transparent 70%)' }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-[0.06]"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, #FAF9F5 1px, transparent 1px), linear-gradient(to bottom, #FAF9F5 1px, transparent 1px)',
+              backgroundSize: '36px 36px',
+            }}
+          />
+
+          <div className="relative max-w-6xl mx-auto">
+            <div className="max-w-3xl mb-12">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.16em] text-[#EBC28B] mb-4">
+                <span className="w-7 h-px bg-[#D49A5A]" aria-hidden="true" />
                 <SparklesIcon className="w-3.5 h-3.5 text-[#D49A5A]" />
                 <span>おまけの楽しみ方（使いたい方だけ）</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#1F2421] leading-snug mb-3">
-                慣れてきたら、AIに振り返りを手伝ってもらうことも。
+              <h2 className="font-serif-jp text-[28px] sm:text-[38px] lg:text-[44px] font-bold tracking-[-0.025em] text-white leading-[1.3] mb-5">
+                慣れてきたら、
+                <span className="text-[#EBC28B]">AIに振り返り</span>を
+                <br className="hidden sm:inline" />
+                手伝ってもらうことも。
               </h2>
-              <p className="text-sm sm:text-base text-[#555C57] leading-relaxed">
-                もちろん、普通に日記を書くだけでも十分です。もし使いたくなったら、普段のAIにシートを選ぶだけで「今月のよかったこと」などをまとめてもらえます。
+              <p className="text-sm sm:text-base text-[#CBD7D0] leading-[1.85] max-w-2xl">
+                もちろん、普通に日記を書くだけでも十分です。もし使いたくなったら、普段のAIにシートを読み込むだけで「今月のよかったこと」などをまとめてもらえます。
               </p>
             </div>
 
-            <div className="mb-6">
-              <div className="bg-white border border-[#E6E2D8] rounded-2xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-[0_2px_8px_rgba(31,36,33,0.02)]">
-                <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
-                  <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
-                    1
+            {/* 3ステップ図解フロー */}
+            <div className="mb-10 pb-9 border-b border-white/12">
+              <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 md:gap-2">
+                {/* Step 01: Logpiaで日記を記録 */}
+                <div className="flex-1 rounded-2xl bg-white/[0.04] border border-white/12 p-4 sm:p-5 flex flex-col items-center text-center">
+                  <div
+                    aria-hidden="true"
+                    className="w-full max-w-[168px] h-[84px] rounded-xl bg-[#FAF9F5] border border-[#E6E2D8] p-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.28)] flex flex-col justify-between mb-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-[#D49A5A]" />
+                        <span className="w-8 h-1.5 rounded-full bg-[#DCD5C6]" />
+                      </span>
+                      <span className="w-3.5 h-3.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5]" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="w-full h-1.5 rounded-full bg-[#2B332E]/20" />
+                      <div className="w-3/4 h-1.5 rounded-full bg-[#2B332E]/15" />
+                    </div>
+                    <div className="flex justify-end">
+                      <span className="inline-block w-10 h-3 rounded bg-[#1D6F42]" />
+                    </div>
+                  </div>
+                  <div className="flex items-baseline justify-center gap-2">
+                    <span className="font-serif-brand text-lg font-semibold text-[#EBC28B] leading-none">
+                      01
+                    </span>
+                    <span className="text-sm font-semibold text-white">Logpiaで日記を記録</span>
+                  </div>
+                  <span className="text-[11px] text-[#AEBFB5] mt-1">
+                    スマホ・PCからそのまま入力
                   </span>
-                  <span className="font-semibold">Logpiaで日記を記録</span>
                 </div>
-                <ArrowRightIcon className="w-4 h-4 text-[#7A7770] hidden sm:block shrink-0" />
-                <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
-                  <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
-                    2
+
+                {/* Arrow 1 -> 2 */}
+                <div
+                  aria-hidden="true"
+                  className="flex md:flex-col items-center justify-center gap-1.5 py-1 md:py-0 md:px-2 shrink-0"
+                >
+                  <span className="text-[10px] font-medium tracking-wider text-[#EBC28B]">
+                    自動保存
                   </span>
-                  <span className="font-semibold">Googleドライブに自動保存</span>
+                  <div className="hidden md:flex items-center w-12">
+                    <span className="flex-1 h-px border-t border-dashed border-[#D49A5A]/70" />
+                    <ArrowRightIcon className="w-3.5 h-3.5 text-[#D49A5A] -ml-1 shrink-0" />
+                  </div>
+                  <svg
+                    className="w-4 h-4 text-[#D49A5A] md:hidden"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M8 3v10M4.5 9.5 8 13l3.5-3.5" />
+                  </svg>
                 </div>
-                <ArrowRightIcon className="w-4 h-4 text-[#7A7770] hidden sm:block shrink-0" />
-                <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
-                  <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
-                    3
+
+                {/* Step 02: Googleドライブに自動保存 */}
+                <div className="flex-1 rounded-2xl bg-white/[0.04] border border-white/12 p-4 sm:p-5 flex flex-col items-center text-center">
+                  <div
+                    aria-hidden="true"
+                    className="relative w-full max-w-[168px] h-[84px] flex items-center justify-center mb-4"
+                  >
+                    {/* 奥の ToDo ファイル */}
+                    <div className="absolute right-1 top-1 w-[124px] h-[64px] rounded-lg bg-[#EAF4EE] border border-[#CFE0D5] opacity-85 p-2 flex flex-col gap-1.5">
+                      <span className="w-12 h-1.5 rounded-full bg-[#1D6F42]/50" />
+                      <div className="grid grid-cols-3 gap-1">
+                        <span className="h-1.5 rounded bg-[#1D6F42]/15" />
+                        <span className="h-1.5 rounded bg-[#1D6F42]/15 col-span-2" />
+                      </div>
+                    </div>
+                    {/* 手前の日記ファイル */}
+                    <div className="relative z-10 mr-4 mt-3 w-[134px] h-[66px] rounded-lg bg-[#FAF9F5] border border-[#CFE0D5] shadow-[0_8px_24px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col">
+                      <div className="bg-[#1D6F42] px-2 py-1 flex items-center gap-1.5">
+                        <FileSpreadsheetIcon className="w-2.5 h-2.5 text-white shrink-0" />
+                        <span className="text-[9px] font-semibold text-white leading-none truncate">
+                          Logpia {dates.year}
+                        </span>
+                      </div>
+                      <div className="p-1.5 grid grid-cols-4 gap-1 flex-1 items-center">
+                        <span className="h-1.5 rounded bg-[#1D6F42]/25" />
+                        <span className="h-1.5 rounded bg-[#2B332E]/20 col-span-2" />
+                        <span className="h-1.5 rounded bg-[#D49A5A]/45" />
+                        <span className="h-1.5 rounded bg-[#1D6F42]/25" />
+                        <span className="h-1.5 rounded bg-[#2B332E]/15 col-span-2" />
+                        <span className="h-1.5 rounded bg-[#D49A5A]/35" />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-baseline justify-center gap-2">
+                    <span className="font-serif-brand text-lg font-semibold text-[#EBC28B] leading-none">
+                      02
+                    </span>
+                    <span className="text-sm font-semibold text-white">
+                      Googleドライブに自動保存
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-[#AEBFB5] mt-1">
+                    自分のドライブに整って保存
                   </span>
-                  <span className="font-semibold">AIからシートを選ぶだけ</span>
+                </div>
+
+                {/* Arrow 2 -> 3 */}
+                <div
+                  aria-hidden="true"
+                  className="flex md:flex-col items-center justify-center gap-1.5 py-1 md:py-0 md:px-2 shrink-0"
+                >
+                  <span className="text-[10px] font-medium tracking-wider text-[#EBC28B]">
+                    読み込む
+                  </span>
+                  <div className="hidden md:flex items-center w-12">
+                    <span className="flex-1 h-px border-t border-dashed border-[#D49A5A]/70" />
+                    <ArrowRightIcon className="w-3.5 h-3.5 text-[#D49A5A] -ml-1 shrink-0" />
+                  </div>
+                  <svg
+                    className="w-4 h-4 text-[#D49A5A] md:hidden"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M8 3v10M4.5 9.5 8 13l3.5-3.5" />
+                  </svg>
+                </div>
+
+                {/* Step 03: AIからシートを選ぶだけ */}
+                <div className="flex-1 rounded-2xl bg-white/[0.04] border border-white/12 p-4 sm:p-5 flex flex-col items-center text-center">
+                  <div
+                    aria-hidden="true"
+                    className="w-full max-w-[168px] h-[84px] rounded-xl bg-[#FAF9F5] border border-[#ECD9BE] p-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.28)] flex flex-col justify-between mb-4"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] flex items-center justify-center shrink-0">
+                        <SparklesIcon className="w-3 h-3 text-[#C48540]" />
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#EAF4EE] border border-[#CFE0D5] text-[8px] font-semibold text-[#1D6F42] leading-none">
+                        シート参照
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="w-full h-1.5 rounded-full bg-[#1D6F42]/25" />
+                      <div className="w-5/6 h-1.5 rounded-full bg-[#2B332E]/18" />
+                      <div className="w-2/3 h-1.5 rounded-full bg-[#D49A5A]/40" />
+                    </div>
+                  </div>
+                  <div className="flex items-baseline justify-center gap-2">
+                    <span className="font-serif-brand text-lg font-semibold text-[#EBC28B] leading-none">
+                      03
+                    </span>
+                    <span className="text-sm font-semibold text-white">AIからシートを選ぶだけ</span>
+                  </div>
+                  <span className="text-[11px] text-[#AEBFB5] mt-1">
+                    Gemini・Claude等で振り返り
+                  </span>
                 </div>
               </div>
-              <p className="text-xs text-[#555C57] mt-2.5 pl-1">
+              <p className="text-xs text-[#AEBFB5] mt-5">
                 ※ドライブ連携がないプランでも、アプリ内の「AI用にコピー」ボタンでそのまま貼り付けできます
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mb-8">
-              <span className="text-[11px] text-[#5D645E] mr-1">活用できるAIの例：</span>
+            {/* 対応AIバッジ */}
+            <div className="flex flex-wrap items-center gap-2.5 mb-10">
+              <span className="text-[11px] font-medium tracking-wider text-[#AEBFB5] mr-1">
+                活用できるAIの例：
+              </span>
               {['Gemini', 'Gemini notebook', 'ChatGPT', 'Claude', 'Muse'].map((ai) => (
                 <span
                   key={ai}
-                  className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 border border-[#E6E2D8] text-xs font-medium text-[#555C57]"
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/15 text-xs font-medium text-[#EEF4F0]"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#D49A5A]" aria-hidden="true" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#EBC28B]" aria-hidden="true" />
                   {ai}
                 </span>
               ))}
             </div>
 
-            <div className="bg-white border border-[#E6E2D8] rounded-[20px] p-4 sm:p-6 shadow-[0_4px_20px_rgba(31,36,33,0.04)] mb-5">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                <div
-                  role="tablist"
-                  aria-label="AI振り返り例"
-                  className="lg:col-span-5 flex flex-col gap-2.5"
-                >
-                  {AI_SCENARIOS.map((item) => {
-                    const isActive = item.id === activeAiId
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        onClick={() => setActiveAiId(item.id)}
-                        className={`text-left p-4 rounded-xl border transition-all cursor-pointer relative overflow-hidden ${
-                          isActive
-                            ? 'bg-[#EAF4EE] border-[#CFE0D5] shadow-2xs'
-                            : 'bg-white border-[#EAE5DA] hover:bg-[#FAF9F5]'
+            {/* シナリオ切替（左：ダークタブ / 右：浮かび上がる紙レポート） */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch mb-8">
+              <div
+                role="tablist"
+                aria-label="AI振り返り例"
+                className="lg:col-span-5 flex flex-col justify-center divide-y divide-white/12 border-y border-white/12"
+              >
+                {AI_SCENARIOS.map((item, idx) => {
+                  const isActive = item.id === activeAiId
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveAiId(item.id)}
+                      className={`group text-left py-5 pl-5 pr-4 transition-all cursor-pointer relative ${
+                        isActive ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute left-0 top-0 bottom-0 w-1 transition-colors ${
+                          isActive ? 'bg-[#D49A5A]' : 'bg-transparent group-hover:bg-white/20'
                         }`}
-                      >
-                        {isActive && (
-                          <span className="absolute left-0 top-0 bottom-0 w-1 bg-[#1D6F42]" />
-                        )}
-                        <div className="flex items-center justify-between gap-2 mb-1">
+                      />
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-baseline gap-2.5 min-w-0">
                           <span
-                            className={`text-sm ${
-                              isActive
-                                ? 'font-bold text-[#1D6F42]'
-                                : 'font-semibold text-[#1F2421]'
+                            className={`font-serif-brand text-xs tracking-wider ${
+                              isActive ? 'text-[#EBC28B]' : 'text-[#8FA397]'
+                            }`}
+                          >
+                            0{idx + 1}
+                          </span>
+                          <span
+                            className={`font-serif-jp text-[16px] sm:text-[17px] font-bold transition-colors ${
+                              isActive ? 'text-white' : 'text-[#CFDAD3]'
                             }`}
                           >
                             {item.title}
                           </span>
-                          <span
-                            className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                              isActive
-                                ? 'bg-white text-[#1D6F42] border border-[#CFE0D5]'
-                                : 'bg-[#F2EFE9] text-[#555C57]'
-                            }`}
-                          >
-                            {item.aiName}
-                          </span>
                         </div>
-                        <p className="text-xs text-[#555C57] leading-relaxed">
-                          {item.subtitle}
-                        </p>
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <div
-                  role="tabpanel"
-                  aria-live="polite"
-                  className="lg:col-span-7 bg-[#FAF9F5] border border-[#EAE5DA] rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-[#E6E2D8]">
-                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421]">
-                        <FileSpreadsheetIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
-                        <span>Logpia {dates.year}・Logpia ToDo を参照中</span>
+                        <span
+                          className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium shrink-0 ${
+                            isActive
+                              ? 'bg-[#D49A5A]/20 text-[#F3D3A6] border border-[#D49A5A]/45'
+                              : 'bg-white/[0.06] text-[#AEBFB5] border border-white/10'
+                          }`}
+                        >
+                          {item.aiName}
+                        </span>
                       </div>
-                      <span className="text-[11px] font-medium text-[#1D6F42] bg-[#EAF4EE] px-2.5 py-0.5 rounded-full">
-                        {activeScenario.aiName} の返答イメージ
-                      </span>
+                      <p
+                        className={`text-xs leading-relaxed pl-6 ${
+                          isActive ? 'text-[#DCE5E0]' : 'text-[#9FB2A7]'
+                        }`}
+                      >
+                        {item.subtitle}
+                      </p>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div
+                role="tabpanel"
+                aria-live="polite"
+                className="lg:col-span-7 bg-[#FAF9F5] text-[#1F2421] rounded-[24px] p-5 sm:p-7 shadow-[0_24px_60px_rgba(0,0,0,0.38)] border border-[#EAE5DA] flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-6 border-b border-[#E4DEC9]">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white border border-[#E2DCCB] text-xs font-medium text-[#1F2421]">
+                      <FileSpreadsheetIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
+                      <span>Logpia {dates.year}・Logpia ToDo を参照中</span>
                     </div>
-
-                    <div
-                      key={`prompt-${activeScenario.id}`}
-                      className="flex justify-end mb-5 animate-fade-slide"
-                    >
-                      <div className="bg-[#EFECE4] border border-[#E2DDD2] text-[#1F2421] font-medium px-4 py-2.5 rounded-2xl rounded-tr-sm text-sm max-w-[85%]">
-                        「{activeScenario.prompt}」
-                      </div>
-                    </div>
-
-                    <div
-                      key={`resp-${activeScenario.id}`}
-                      className="flex items-start gap-3 animate-fade-slide"
-                    >
-                      <div className="w-8 h-8 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] flex items-center justify-center shrink-0 mt-0.5">
-                        <SparklesIcon className="w-4 h-4 text-[#1D6F42]" />
-                      </div>
-                      <div className="flex-1 bg-white border border-[#E6E2D8] rounded-2xl rounded-tl-sm p-4 shadow-2xs">
-                        <p className="text-sm sm:text-[15px] text-[#1F2421] leading-relaxed mb-3.5">
-                          {activeScenario.responseLead}
-                        </p>
-                        <div className="bg-[#FAF9F5] border border-[#EAE5DA] rounded-xl p-3.5 space-y-2">
-                          {activeScenario.highlights.map((hl) => (
-                            <div
-                              key={hl}
-                              className="flex items-start gap-2 text-xs sm:text-sm text-[#1F2421]"
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#1D6F42] mt-1.5 shrink-0" />
-                              <span>{hl}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 pt-3 border-t border-[#E6E2D8] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#555C57]">
-                    <span>※左の項目をクリックすると返答例が切り替わります</span>
-                    <span className="text-[#1D6F42] font-medium">
-                      スプレッドシート形式だからAIが正確に読める
+                    <span className="text-[11px] font-semibold text-[#1D6F42] bg-[#EAF4EE] border border-[#CFE0D5] px-2.5 py-0.5 rounded-full">
+                      {activeScenario.aiName} の返答イメージ
                     </span>
                   </div>
+
+                  <div
+                    key={`prompt-${activeScenario.id}`}
+                    className="flex justify-end mb-5 animate-fade-slide"
+                  >
+                    <div className="bg-[#1D6F42] text-white font-medium px-4 py-2.5 rounded-2xl rounded-tr-sm text-sm max-w-[85%] shadow-xs">
+                      「{activeScenario.prompt}」
+                    </div>
+                  </div>
+
+                  <div
+                    key={`resp-${activeScenario.id}`}
+                    className="flex items-start gap-3 animate-fade-slide"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] flex items-center justify-center shrink-0 mt-0.5">
+                      <SparklesIcon className="w-4 h-4 text-[#C48540]" />
+                    </div>
+                    <div className="flex-1 bg-white border border-[#E6E2D8] rounded-2xl rounded-tl-sm p-4 sm:p-5 shadow-2xs">
+                      <p className="text-sm sm:text-[15px] text-[#1F2421] leading-[1.75] mb-4">
+                        {activeScenario.responseLead}
+                      </p>
+                      <div className="bg-[#FAF9F5] border border-[#EAE5DA] rounded-xl p-3.5 space-y-2.5">
+                        {activeScenario.highlights.map((hl) => (
+                          <div
+                            key={hl}
+                            className="flex items-start gap-2.5 text-xs sm:text-sm text-[#1F2421]"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#1D6F42] mt-2 shrink-0" />
+                            <span>{hl}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 pt-3.5 border-t border-[#E4DEC9] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5D645E]">
+                  <span>
+                    ※<span className="lg:hidden">上</span>
+                    <span className="hidden lg:inline">左</span>の項目をクリックすると返答例が切り替わります
+                  </span>
+                  <span className="text-[#1D6F42] font-semibold">
+                    スプレッドシート形式だからAIが正確に読める
+                  </span>
                 </div>
               </div>
             </div>
 
-            <details className="group bg-white border border-[#CFE0D5] rounded-[20px] px-5 py-4 shadow-[0_2px_12px_rgba(29,111,66,0.03)]">
-              <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-3 text-sm font-semibold text-[#1F2421]">
-                <span className="flex flex-wrap items-center gap-2 min-w-0">
-                  <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] text-[#7A5120] shrink-0">
-                    さらに一歩先へ
-                  </span>
-                  <span>Google公式連携に対応したAIエージェントで毎週の振り返りをおまかせ</span>
+            <div className="bg-white/[0.06] border border-white/15 rounded-2xl px-5 sm:px-6 py-5 sm:py-6">
+              <div className="flex flex-wrap items-center gap-2.5 mb-3">
+                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#D49A5A]/20 border border-[#D49A5A]/45 text-[#F3D3A6] shrink-0">
+                  さらに一歩先へ
                 </span>
-                <ChevronDownIcon className="w-4 h-4 shrink-0 text-[#5D645E] transition-transform duration-200 group-open:rotate-180" />
-              </summary>
-              <div className="mt-3 pt-3 border-t border-[#F0ECE2] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <p className="max-w-2xl text-xs sm:text-sm text-[#555C57] leading-relaxed">
-                  Geminiや対応AIエージェントからGoogleドライブを接続すれば、わざわざ開きに行かなくても、日曜夜の振り返りや予定整理まで自動で。※連携設定はあなたのAI側で行います。Logpiaが自動でAIへデータを送ることはありません。
+                <h3 className="font-serif-jp text-base sm:text-lg font-bold text-white leading-snug">
+                  AIエージェントに毎週の振り返りをおまかせ
+                </h3>
+              </div>
+              <div className="pt-3.5 border-t border-white/12 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <p className="max-w-2xl text-xs sm:text-sm text-[#CBD7D0] leading-relaxed">
+                  Geminiや対応AIエージェントからGoogleドライブを接続すれば、わざわざ開きに行かなくても、日曜夜の振り返りや優先タスクの提案まで自動で。※ユーザーご自身でAI連携設定を行ってください。Logpiaが自動でAIへデータを送ることはありません。
                 </p>
                 <div className="flex flex-wrap gap-2 lg:justify-end shrink-0">
                   {[
                     '毎週の振り返りを自動で',
-                    '空き時間に予定を相談',
+                    '未完了ToDoの優先順を提案',
                     '気分の変化をまとめて見直し',
                   ].map((chip) => (
                     <span
                       key={chip}
-                      className="px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-xs font-medium text-[#1D6F42]"
+                      className="px-3 py-1.5 rounded-full bg-[#1D6F42]/50 border border-[#3C8E5F]/50 text-xs font-medium text-[#E4F2EA]"
                     >
                       {chip}
                     </span>
                   ))}
                 </div>
               </div>
-            </details>
+            </div>
           </div>
         </section>
 
         {/* (D-2) よくある質問（FAQ）アコーディオン */}
-        <section id="faq" className="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 bg-[#FAF9F5]">
+        <section id="faq" className="scroll-mt-20 py-18 sm:py-24 px-4 sm:px-6 bg-[#FAF9F5]">
           <div className="max-w-3xl mx-auto">
-            <div className="text-center mb-10">
-              <p className="text-xs font-semibold tracking-widest text-[#1D6F42] uppercase mb-2">
+            <div className="text-center mb-12">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-[#1D6F42] uppercase mb-3">
+                <span className="w-6 h-px bg-[#D49A5A]" aria-hidden="true" />
                 FAQ
+                <span className="w-6 h-px bg-[#D49A5A]" aria-hidden="true" />
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3">
+              <h2 className="font-serif-jp text-[26px] sm:text-[34px] font-bold text-[#1F2421] tracking-[-0.02em] mb-3">
                 よくある質問
               </h2>
-              <p className="text-sm sm:text-base text-[#555C57]">
+              <p className="text-sm sm:text-base text-[#525853]">
                 データ管理や権限、スマホでの使い方など、気になる点をまとめました。
               </p>
             </div>
 
-            <div className="space-y-3">
+            <div className="border-t border-[#DCD5C6]">
               {faqItems.map((item, index) => {
                 const isOpen = openFaqIndex === index
                 const panelId = `faq-panel-${index}`
                 return (
                   <div
                     key={item.q}
-                    className={`bg-white rounded-2xl border transition-colors ${
-                      isOpen
-                        ? 'border-[#CFE0D5] shadow-[0_4px_16px_rgba(29,111,66,0.05)]'
-                        : 'border-[#E6E2D8]'
+                    className={`border-b border-[#DCD5C6] transition-colors ${
+                      isOpen ? 'bg-white/60 px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-xl border-b-transparent my-1' : ''
                     }`}
                   >
                     <button
@@ -1567,9 +1738,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       onClick={() => setOpenFaqIndex(isOpen ? -1 : index)}
                       aria-expanded={isOpen}
                       aria-controls={panelId}
-                      className="w-full px-5 sm:px-6 py-4 sm:py-5 text-left flex items-center justify-between gap-4 cursor-pointer"
+                      className="w-full py-5 sm:py-5.5 text-left flex items-center justify-between gap-4 cursor-pointer"
                     >
-                      <span className="text-sm sm:text-base font-bold text-[#1F2421] leading-snug">
+                      <span
+                        className={`font-serif-jp text-[15px] sm:text-[17px] font-bold leading-snug transition-colors ${
+                          isOpen ? 'text-[#1D6F42]' : 'text-[#1F2421]'
+                        }`}
+                      >
                         {item.q}
                       </span>
                       <ChevronDownIcon
@@ -1579,8 +1754,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       />
                     </button>
                     {isOpen && (
-                      <div id={panelId} className="px-5 sm:px-6 pb-5 pt-0 animate-fade-slide">
-                        <div className="pt-3 border-t border-[#F0ECE2] text-sm text-[#555C57] leading-relaxed">
+                      <div id={panelId} className="pb-5 pt-0 animate-fade-slide">
+                        <div className="pt-2 text-sm text-[#525853] leading-[1.85]">
                           {item.a}
                         </div>
                       </div>
@@ -1593,27 +1768,31 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         </section>
 
         {/* (E) クロージングCTA */}
-        <section className="py-16 sm:py-20 px-4 sm:px-6 border-t border-[#EAE5DA] bg-[#F2EFE9]/60">
+        <section
+          className="py-20 sm:py-26 px-4 sm:px-6 text-white"
+          style={{ backgroundColor: '#1D6F42' }}
+        >
           <div className="max-w-3xl mx-auto text-center">
-            <div className="inline-flex items-center justify-center mb-4">
-              <BrandMark size={48} />
+            <div className="inline-flex items-center justify-center p-2 rounded-2xl bg-[#FAF9F5] shadow-md mb-6">
+              <BrandMark size={44} />
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#1F2421] tracking-tight mb-3">
-              今日から、あなたのGoogleドライブに
+            <h2 className="font-serif-jp text-[26px] sm:text-[36px] lg:text-[40px] font-bold text-white tracking-[-0.02em] leading-[1.38] mb-4">
+              今日から、あなたの
+              <span className="whitespace-nowrap">Googleドライブに</span>
               <br className="hidden sm:inline" />
               いちばん続く日記帳を。
             </h2>
-            <p className="text-sm sm:text-base text-[#555C57] mb-7">
+            <p className="text-sm sm:text-base text-[#E2F0E8] mb-8 max-w-2xl mx-auto leading-relaxed">
               まずはログインなしでお試しもOK。気に入ったらGoogle連携でそのまま引き継げます。
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={handleOpenApp}
-                className="w-full sm:w-auto inline-flex min-h-[48px] items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white font-medium text-sm sm:text-base transition-colors shadow-sm cursor-pointer"
+                className="w-full sm:w-auto inline-flex min-h-[50px] items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#FAF9F5] hover:bg-white text-[#1D6F42] font-semibold text-sm sm:text-base transition-colors shadow-sm cursor-pointer"
               >
                 {!isReturning && (
-                  <span className="bg-white rounded-full p-1 flex items-center justify-center">
+                  <span className="bg-white rounded-full p-1 flex items-center justify-center shadow-2xs">
                     <GoogleGIcon className="w-3.5 h-3.5" />
                   </span>
                 )}
@@ -1622,7 +1801,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               <button
                 type="button"
                 onClick={handleOpenGuest}
-                className="w-full sm:w-auto inline-flex min-h-[48px] items-center justify-center px-6 py-3.5 rounded-xl bg-white hover:bg-[#FAF9F5] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-base transition-colors cursor-pointer"
+                className="w-full sm:w-auto inline-flex min-h-[50px] items-center justify-center px-6 py-3.5 rounded-xl bg-transparent hover:bg-white/10 text-white border border-white/45 font-medium text-sm sm:text-base transition-colors cursor-pointer"
               >
                 お試し画面を見てみる
               </button>

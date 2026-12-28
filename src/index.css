@@ -46,6 +46,20 @@
   background-size: 28px 28px;
 }
 
+.lp-ruled-paper {
+  background-color: #FBF6EE;
+  background-image: linear-gradient(to bottom, rgba(212, 154, 90, 0.11) 1px, transparent 1px);
+  background-size: 100% 34px;
+}
+
+.lp-amber-marker {
+  background-image: linear-gradient(transparent 62%, rgba(212, 154, 90, 0.34) 62%, rgba(212, 154, 90, 0.34) 94%, transparent 94%);
+  padding-inline: 2px;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .font-brand {
   font-family: 'Playfair Display', 'Noto Serif JP', Georgia, serif;
   font-weight: 500;
