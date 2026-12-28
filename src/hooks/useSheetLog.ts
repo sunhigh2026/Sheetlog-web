@@ -131,7 +131,16 @@ export function useSheetLog() {
 
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
-  const [guestMode, setGuestMode] = useState<boolean>(() => loadGuestMode())
+  const [guestMode, setGuestMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const modeParam = new URL(window.location.href).searchParams.get('mode')
+      if (modeParam === 'guest') {
+        saveGuestMode(true)
+        return true
+      }
+    }
+    return loadGuestMode()
+  })
   const [isSyncing, setIsSyncing] = useState(false)
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,

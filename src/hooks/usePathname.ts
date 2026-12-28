@@ -34,19 +34,24 @@ export function usePathname() {
     return () => window.removeEventListener('popstate', handlePop)
   }, [])
 
-  const navigate = useCallback((next: AppRoute, options?: { replace?: boolean }) => {
-    if (typeof window === 'undefined') return
-    const current = normalizePath(window.location.pathname)
-    if (current !== next) {
-      if (options?.replace) {
-        window.history.replaceState({}, '', next)
-      } else {
-        window.history.pushState({}, '', next)
+  const navigate = useCallback(
+    (next: AppRoute, options?: { replace?: boolean; search?: string }) => {
+      if (typeof window === 'undefined') return
+      const search = options?.search ?? ''
+      const targetUrl = `${next}${search}`
+      const currentUrl = `${normalizePath(window.location.pathname)}${window.location.search}`
+      if (currentUrl !== targetUrl) {
+        if (options?.replace) {
+          window.history.replaceState({}, '', targetUrl)
+        } else {
+          window.history.pushState({}, '', targetUrl)
+        }
       }
-    }
-    setRoute(next)
-    window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [])
+      setRoute(next)
+      window.scrollTo({ top: 0, behavior: 'auto' })
+    },
+    [],
+  )
 
   return { route, navigate }
 }

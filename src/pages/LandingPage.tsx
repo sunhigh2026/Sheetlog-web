@@ -46,7 +46,7 @@ import {
 } from '../utils/date'
 
 interface LandingPageProps {
-  onNavigate: (route: AppRoute) => void
+  onNavigate: (route: AppRoute, options?: { replace?: boolean; search?: string }) => void
 }
 
 interface DemoDiaryRow {
@@ -172,6 +172,9 @@ function buildFaqItems(year: number) {
       q: 'セキュリティやデータ管理の詳しい仕組み（技術構成）を教えてください',
       a: (
         <div className="space-y-2.5">
+          <p className="rounded-lg border border-[#ECD9BE] bg-[#FBF3E8] px-3 py-2 font-semibold text-[#1F2421]">
+            一言でいうと：運営サーバーに日記を持たず、Logpia が作成したファイル以外に触れません。
+          </p>
           <p>
             Logpia は「開発者側に日記データを一切持たない」前提で、最小権限・サーバー非保存の構成で設計しています。
           </p>
@@ -202,12 +205,23 @@ function buildFaqItems(year: number) {
 function buildSampleMonthDiary(year: number, month: number, today: string): DiaryEntry[] {
   const { day: todayDay } = parseDateParts(today)
   const moodCycle: MoodLevel[] = [4, 3, 4, 2, 4, 5, 4, 3, 5, 4, 4, 3, 4, 5, 2, 4, 3, 4, 5, 4, 4]
-  const skipOffsets = new Set([3, 7, 12, 16, 20])
+  const sampleBodies = [
+    '夕方に少し散歩したら気分がすっきりした。',
+    '気になっていたタスクが1つ片付いた。',
+    'コーヒーがおいしくてほっと一息。',
+    '今日は早めに休むことにした。',
+    '読みかけの本を10ページ進められた。',
+  ]
+  const sampleMorningBodies = [
+    '朝の空気が気持ちよかった。',
+    '予定を3つだけに絞ってスタート。',
+    'よく眠れて頭が軽い。',
+  ]
+  const skipOffsets = new Set([3, 7, 12, 16, 20, 29])
   const doubleEntryDays = new Set([5, 11, todayDay])
   const entries: DiaryEntry[] = []
 
-  const maxDay = Math.min(todayDay, 28)
-  for (let d = 1; d <= maxDay; d += 1) {
+  for (let d = 1; d <= todayDay; d += 1) {
     if (d !== todayDay && skipOffsets.has(d)) continue
     const iso = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`
     const mood = moodCycle[(d - 1) % moodCycle.length]
@@ -220,7 +234,7 @@ function buildSampleMonthDiary(year: number, month: number, today: string): Diar
       weekday,
       mood,
       tags: ['日常'],
-      body: 'サンプルの記録',
+      body: sampleBodies[(d - 1) % sampleBodies.length],
       year,
       updatedAt: `${iso}T20:30:00.000Z`,
       syncStatus: 'synced',
@@ -234,7 +248,7 @@ function buildSampleMonthDiary(year: number, month: number, today: string): Diar
         weekday,
         mood: d === todayDay ? 4 : mood,
         tags: ['朝'],
-        body: 'サンプルの記録',
+        body: sampleMorningBodies[(d - 1) % sampleMorningBodies.length],
         year,
         updatedAt: `${iso}T08:15:00.000Z`,
         syncStatus: 'synced',
@@ -367,7 +381,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     setDemoDiaryRows((prev) => [newRow, ...prev])
     setSheetTab('diary')
     setJustAddedId(newId)
-    window.setTimeout(() => setJustAddedId(null), 1800)
+    window.setTimeout(() => setJustAddedId(null), 3200)
   }
 
   const handleSubmitTodo = async (data: {
@@ -390,7 +404,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     setDemoTodoRows((prev) => [newRow, ...prev])
     setSheetTab('todo')
     setJustAddedId(newId)
-    window.setTimeout(() => setJustAddedId(null), 1800)
+    window.setTimeout(() => setJustAddedId(null), 3200)
   }
 
   const toggleDemoTodo = (id: string) => {
@@ -449,16 +463,18 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     )
   }
 
-  // AI scenario tabs & FAQ accordion
+  // AI scenario tabs & FAQ accordion (default open: Google Drive permissions Q&A)
   const [activeAiId, setActiveAiId] = useState<string>('monthly')
   const activeScenario =
     AI_SCENARIOS.find((s) => s.id === activeAiId) ?? AI_SCENARIOS[0]
-  const [openFaqIndex, setOpenFaqIndex] = useState<number>(0)
+  const [openFaqIndex, setOpenFaqIndex] = useState<number>(2)
+  const [emptyCalDate, setEmptyCalDate] = useState<string | null>(null)
 
   const handleOpenApp = () => onNavigate('/app')
+  const handleOpenGuest = () => onNavigate('/app', { search: '?mode=guest' })
   const scrollToPhoneDemo = () => {
     setPhoneTab('home')
-    phoneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    phoneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const primaryCtaLabel = isReturning ? '記録を続ける' : 'Googleで無料スタート'
@@ -473,18 +489,19 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     <div
       className="min-h-screen flex flex-col antialiased selection:bg-[#1D6F42]/20 selection:text-[#1F2421]"
       style={{
-        backgroundColor: '#FAF9F5',
+        backgroundColor: 'var(--lp-paper)',
         color: '#1F2421',
         fontFamily: "'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif",
       }}
     >
       {/* (A) ヘッダー */}
-      <header className="sticky top-0 z-40 border-b border-[#EAE5DA] bg-[#FAF9F5]/92 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-40 border-b border-[#EAE5DA] bg-[#FAF9F5]/95 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <button
             type="button"
+            aria-label="Logpia トップへ戻る"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex items-center gap-2.5 cursor-pointer"
+            className="flex items-center gap-2.5 cursor-pointer py-1"
           >
             <BrandMark size={34} />
             <span className="font-serif-brand text-[21px] font-semibold tracking-tight text-[#1F2421]">
@@ -492,7 +509,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             </span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm text-[#555C57]">
+          <nav aria-label="ページ内ナビゲーション" className="hidden md:flex items-center gap-7 text-sm text-[#555C57]">
             <a href="#why-continue" className="hover:text-[#1F2421] transition-colors">
               続けやすさ
             </a>
@@ -513,31 +530,47 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           <button
             type="button"
             onClick={handleOpenApp}
-            className="px-4 py-2 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white text-sm font-medium transition-colors shadow-sm cursor-pointer"
+            className="inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white text-sm font-medium transition-colors shadow-sm cursor-pointer"
           >
             {headerCtaLabel}
           </button>
         </div>
+        <nav
+          aria-label="モバイルページ内ナビゲーション"
+          className="md:hidden flex items-center justify-center gap-5 border-t border-[#EAE5DA]/70 px-4 py-2 text-xs font-medium text-[#555C57]"
+        >
+          <a href="#features" className="hover:text-[#1F2421] transition-colors">
+            機能
+          </a>
+          <a href="#security" className="hover:text-[#1F2421] transition-colors">
+            安心設計
+          </a>
+          <a href="#faq" className="hover:text-[#1F2421] transition-colors">
+            よくある質問
+          </a>
+        </nav>
       </header>
 
       <main className="flex-1">
         {/* (B) ヒーローセクション（左：コピー＆CTA / 右：実際のスマホ画面＋ライブシート反映） */}
-        <section className="py-10 sm:py-14 lg:py-16 px-4 sm:px-6">
-          <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-start">
+        <section className="lp-grid-paper py-10 sm:py-14 lg:py-16 px-4 sm:px-6">
+          <div className="max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
             {/* 左カラム：コピー＆CTA */}
-            <div className="lg:col-span-6 lg:pt-8">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-medium mb-6">
-                <FileSpreadsheetIcon className="w-3.5 h-3.5" />
+            <div className="lg:col-span-5 lg:pt-8">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] text-[#7A5120] text-xs font-medium mb-6">
+                <FileSpreadsheetIcon className="w-3.5 h-3.5 text-[#D49A5A]" />
                 <span>インストール不要・Googleドライブに自動保存</span>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#1F2421] leading-[1.28] mb-5">
+              <h1 className="text-[28px] sm:text-[34px] lg:text-[32px] xl:text-[36px] font-bold tracking-tight text-[#1F2421] leading-[1.3] mb-5">
                 毎日の日記を、あなたの
-                <br />
-                <span className="text-[#1D6F42]">Googleスプレッドシート</span>へ。
+                <br className="hidden sm:inline" />{' '}
+                <span className="whitespace-nowrap">
+                  <span className="text-[#1D6F42]">Googleスプレッドシート</span>へ。
+                </span>
               </h1>
 
-              <p className="text-base sm:text-[17px] text-[#555C57] leading-relaxed mb-8">
+              <p className="text-base sm:text-[17px] text-[#555C57] leading-relaxed mb-7">
                 思いついた1行日記も、今日のToDoも。開発者のサーバーには保存せず、ブラウザからそのまま
                 <strong className="font-semibold text-[#1F2421]">
                   あなた自身のGoogleドライブ
@@ -545,14 +578,14 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 に自動でたまる安心の日記帳です。
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-3 mb-2.5">
+              <div className="flex flex-col sm:flex-row gap-3 mb-3">
                 <button
                   type="button"
                   onClick={handleOpenApp}
-                  className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white font-medium text-sm sm:text-base transition-all shadow-sm cursor-pointer"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white font-medium text-sm sm:text-[15px] whitespace-nowrap transition-all shadow-sm cursor-pointer"
                 >
                   {!isReturning && (
-                    <span className="bg-white rounded-full p-1 flex items-center justify-center">
+                    <span className="bg-white rounded-full p-1 flex items-center justify-center shrink-0">
                       <GoogleGIcon className="w-3.5 h-3.5" />
                     </span>
                   )}
@@ -561,22 +594,30 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <button
                   type="button"
                   onClick={scrollToPhoneDemo}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F2EFE9] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-base transition-colors cursor-pointer"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-white hover:bg-[#F2EFE9] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-[15px] whitespace-nowrap transition-colors cursor-pointer"
                 >
-                  <span>スマホ画面で試してみる ↓</span>
+                  <span>画面を試す</span>
+                  <span aria-hidden="true" className="lg:hidden">↓</span>
+                  <span aria-hidden="true" className="hidden lg:inline">→</span>
                 </button>
               </div>
 
-              <p className="text-xs text-[#555C57] mb-6 leading-relaxed">
-                ※Logpiaが作った日記ファイルだけを使います。あなたの写真や他の書類は一切見えません。
+              <p className="text-xs text-[#555C57] mb-5 leading-relaxed">
+                ※Logpiaが作った日記ファイルだけを使います。写真や他の書類は一切見えません。
+                <a
+                  href="#security"
+                  className="inline-block whitespace-nowrap text-[#1D6F42] font-medium underline underline-offset-2 hover:opacity-80 ml-0.5"
+                >
+                  安全性の仕組みを見る
+                </a>
               </p>
 
-              {/* 3つの小チェック */}
+              {/* 3つの小チェック（重複を整理） */}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-[#555C57]">
                 {[
-                  'インストール不要・すぐ書ける',
-                  'データの保存先は自分のGoogleドライブ',
-                  '現在は無料・他のファイルは見ません',
+                  'スマホ・PCからすぐ書ける',
+                  '現在は基本機能すべて無料',
+                  'やめても記録は手元に残る',
                 ].map((item) => (
                   <div key={item} className="flex items-center gap-1.5">
                     <CheckIcon className="w-4 h-4 text-[#1D6F42] shrink-0" />
@@ -586,15 +627,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               </div>
             </div>
 
-            {/* 右カラム：実際のスマホ版Logpia画面のはめ込み ＋ ライブシートプレビュー */}
-            <div ref={phoneRef} className="lg:col-span-6 flex flex-col items-center gap-4">
+            {/* 右カラム：実際のスマホ版Logpia画面のはめ込み ＋ ライブシートプレビュー（xl+は横並び） */}
+            <div ref={phoneRef} className="lg:col-span-7 scroll-mt-20 flex flex-col xl:flex-row items-center xl:items-start justify-center gap-4 min-w-0">
+              <div className="flex flex-col items-center gap-2 shrink-0 w-full max-w-[336px]">
               {/* スマホフレーム */}
-              <div className="w-full max-w-[366px] rounded-[40px] bg-[#1F2421] p-[9px] shadow-[0_22px_55px_rgba(31,36,33,0.16)] ring-1 ring-black/10">
-                <div className="overflow-hidden rounded-[31px] bg-[#F7F6F2] flex flex-col">
+              <div className="w-full rounded-[38px] bg-[#1F2421] p-[8px] shadow-[0_22px_55px_rgba(31,36,33,0.16)] ring-1 ring-black/10">
+                <div className="overflow-hidden rounded-[30px] bg-[#F7F6F2] flex flex-col">
                   {/* ステータスバー */}
-                  <div className="flex items-center justify-between px-6 pt-2.5 pb-1 text-[11px] font-semibold text-[#232220] select-none">
+                  <div className="flex items-center justify-between px-6 pt-2 pb-1 text-[11px] font-semibold text-[#232220] select-none">
                     <span className="tabular-nums">{phoneClockTime}</span>
-                    <div className="h-[18px] w-[72px] rounded-full bg-[#1F2421]" aria-hidden="true" />
+                    <div className="h-[16px] w-[68px] rounded-full bg-[#1F2421]" aria-hidden="true" />
                     <div className="flex items-center gap-1 text-[#232220]" aria-hidden="true">
                       <span className="inline-block w-3 h-2 rounded-[2px] border border-[#232220]/70 relative">
                         <span className="absolute inset-[1px] right-[2px] bg-[#232220] rounded-[1px]" />
@@ -603,16 +645,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </div>
 
                   {/* 実際のモバイルヘッダー */}
-                  <div className="flex h-11 items-center justify-between px-4 border-b border-[#EFECE4]/70">
-                    <BrandMark size={26} />
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#8A8E88]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#B5B0A4]" />
-                      <span>ローカル</span>
+                  <div className="flex h-10 items-center justify-between px-4 border-b border-[#EFECE4]/70">
+                    <BrandMark size={24} />
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#5D645E]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D49A5A]" />
+                      <span>お試し動作</span>
                     </div>
                   </div>
 
                   {/* 実際のモバイル画面コンテンツ */}
-                  <div className="max-h-[438px] overflow-y-auto px-3 py-3 space-y-3">
+                  <div className="no-scrollbar max-h-[468px] overflow-y-auto px-3 py-2.5 space-y-3">
                     {phoneTab === 'home' && (
                       <>
                         <ComposerCard
@@ -639,7 +681,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                               </button>
                             </div>
                             <div className="paper-card px-3.5 py-2.5">
-                              <div className="flex items-center gap-1.5 text-[11px] text-[#8A8E88] mb-1">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#5D645E] mb-1">
                                 <span className="tabular-nums">
                                   {demoDiaryRows[0].datetime.slice(11)}
                                 </span>
@@ -683,7 +725,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                             key={row.id}
                             className="paper-card px-3.5 py-3 space-y-1.5 animate-fade-slide"
                           >
-                            <div className="flex items-center gap-1.5 text-[11px] text-[#8A8E88]">
+                            <div className="flex items-center gap-1.5 text-[11px] text-[#5D645E]">
                               <span className="tabular-nums">
                                 {row.datetime.slice(5)}
                               </span>
@@ -745,13 +787,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                               <p
                                 className={`text-[13px] leading-snug ${
                                   row.completed
-                                    ? 'line-through text-[#A5A29A]'
+                                    ? 'line-through text-[#6B6862]'
                                     : 'text-[#232220]'
                                 }`}
                               >
                                 {row.text}
                               </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#8A8E88]">
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#5D645E]">
                                 {row.dueDate && (
                                   <span>期限 {formatShortDate(row.dueDate)}</span>
                                 )}
@@ -800,36 +842,53 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   />
                 </div>
               </div>
+              <p className="text-center text-[11px] text-[#5D645E] leading-snug">
+                ※この画面はブラウザ上のお試し動作です（送信されません）
+              </p>
+              </div>
 
-              {/* スマホ画面の下：リアルタイム反映スプレッドシートプレビュー */}
-              <div className="w-full max-w-[460px] rounded-2xl border border-[#E6E2D8] bg-[#FAF9F5] p-3.5 shadow-[0_6px_22px_rgba(31,36,33,0.04)]">
+              {/* リアルタイム反映スプレッドシートプレビュー（xl+はスマホの右横に表示） */}
+              <div className="w-full max-w-[460px] xl:max-w-none xl:flex-1 min-w-0 rounded-2xl border border-[#E6E2D8] bg-[#FAF9F5] p-3.5 shadow-[0_6px_22px_rgba(31,36,33,0.04)]">
+                {justAddedId && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="mb-2 rounded-lg border border-[#ECD9BE] bg-[#FBF3E8] px-2.5 py-1.5 text-[11px] font-medium text-[#7A5120]"
+                  >
+                    シートに1行追加しました！
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#1F2421]">
-                    <FileSpreadsheetIcon className="w-4 h-4 text-[#1D6F42]" />
-                    <span>{sheetTab === 'diary' ? `Logpia ${dates.year}` : 'Logpia ToDo'}</span>
-                    <span className="text-[10px] text-[#8A8E88] font-normal">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#1F2421] min-w-0">
+                    <FileSpreadsheetIcon className="w-4 h-4 text-[#1D6F42] shrink-0" />
+                    <span className="whitespace-nowrap">{sheetTab === 'diary' ? `Logpia ${dates.year}` : 'Logpia ToDo'}</span>
+                    <span className="text-[10px] text-[#5D645E] font-normal truncate hidden sm:inline">
                       （入力すると即反映）
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px]">
+                  <div role="tablist" aria-label="プレビューシート切替" className="flex items-center gap-1 text-[11px] shrink-0">
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={sheetTab === 'diary'}
                       onClick={() => setSheetTab('diary')}
-                      className={`px-2.5 py-1 rounded-t-md border-b-2 font-medium transition-colors cursor-pointer ${
+                      className={`px-2 py-1 rounded-t-md border-b-2 font-medium transition-colors cursor-pointer ${
                         sheetTab === 'diary'
                           ? 'border-[#1D6F42] text-[#1D6F42] bg-white'
-                          : 'border-transparent text-[#8A8E88] hover:text-[#555C57]'
+                          : 'border-transparent text-[#5D645E] hover:text-[#1F2421]'
                       }`}
                     >
                       日記
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={sheetTab === 'todo'}
                       onClick={() => setSheetTab('todo')}
-                      className={`px-2.5 py-1 rounded-t-md border-b-2 font-medium transition-colors cursor-pointer ${
+                      className={`px-2 py-1 rounded-t-md border-b-2 font-medium transition-colors cursor-pointer ${
                         sheetTab === 'todo'
                           ? 'border-[#1D6F42] text-[#1D6F42] bg-white'
-                          : 'border-transparent text-[#8A8E88] hover:text-[#555C57]'
+                          : 'border-transparent text-[#5D645E] hover:text-[#1F2421]'
                       }`}
                     >
                       ToDo
@@ -837,15 +896,15 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#E6E2D8] bg-white overflow-x-auto">
+                <div className="rounded-xl border border-[#E6E2D8] bg-white overflow-x-auto no-scrollbar">
                   {sheetTab === 'diary' ? (
-                    <table className="w-full text-left border-collapse text-xs">
+                    <table className="w-full table-fixed text-left border-collapse text-[11px]">
                       <thead>
                         <tr className="bg-[#F2EFE9] text-[#555C57] border-b border-[#E6E2D8]">
-                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">日時</th>
-                          <th className="py-1.5 px-2.5 font-medium">本文</th>
-                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">タグ</th>
-                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">気分</th>
+                          <th className="w-[74px] py-1.5 px-2 font-medium whitespace-nowrap">日時</th>
+                          <th className="py-1.5 px-2 font-medium">本文</th>
+                          <th className="w-[46px] py-1.5 px-2 font-medium whitespace-nowrap">タグ</th>
+                          <th className="w-[38px] py-1.5 px-2 text-center font-medium whitespace-nowrap">気分</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F0ECE2]">
@@ -854,16 +913,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                             key={row.id}
                             className={justAddedId === row.id ? 'animate-row-add' : ''}
                           >
-                            <td className="py-2 px-2.5 text-[#8A8E88] whitespace-nowrap font-mono text-[11px]">
+                            <td className="py-2 px-2 text-[#5D645E] whitespace-nowrap font-mono text-[10px]">
                               {row.datetime.slice(5)}
                             </td>
-                            <td className="py-2 px-2.5 text-[#1F2421] max-w-[170px] truncate">
+                            <td className="py-2 px-2 text-[#1F2421] truncate">
                               {row.text}
                             </td>
-                            <td className="py-2 px-2.5 text-[#555C57] whitespace-nowrap text-[11px]">
+                            <td className="py-2 px-2 text-[#555C57] truncate text-[10.5px]">
                               {row.tags.join(', ') || '—'}
                             </td>
-                            <td className="py-2 px-2.5 text-[#1D6F42] font-medium whitespace-nowrap">
+                            <td className="py-2 px-2 text-center text-[#1D6F42] font-medium whitespace-nowrap">
                               {row.mood ?? ''}
                             </td>
                           </tr>
@@ -871,13 +930,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       </tbody>
                     </table>
                   ) : (
-                    <table className="w-full text-left border-collapse text-xs">
+                    <table className="w-full table-fixed text-left border-collapse text-[11px]">
                       <thead>
                         <tr className="bg-[#F2EFE9] text-[#555C57] border-b border-[#E6E2D8]">
-                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">期限</th>
-                          <th className="py-1.5 px-2.5 font-medium">本文</th>
-                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">タグ</th>
-                          <th className="py-1.5 px-2.5 font-medium whitespace-nowrap">状態</th>
+                          <th className="w-[54px] py-1.5 px-2 font-medium whitespace-nowrap">期限</th>
+                          <th className="py-1.5 px-2 font-medium">本文</th>
+                          <th className="w-[48px] py-1.5 px-2 font-medium whitespace-nowrap">タグ</th>
+                          <th className="w-[50px] py-1.5 px-2 text-center font-medium whitespace-nowrap">状態</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F0ECE2]">
@@ -886,20 +945,20 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                             key={row.id}
                             className={justAddedId === row.id ? 'animate-row-add' : ''}
                           >
-                            <td className="py-2 px-2.5 text-[#8A8E88] whitespace-nowrap font-mono text-[11px]">
+                            <td className="py-2 px-2 text-[#5D645E] whitespace-nowrap font-mono text-[10px]">
                               {row.dueDate ? formatShortDate(row.dueDate) : '—'}
                             </td>
-                            <td className="py-2 px-2.5 text-[#1F2421] max-w-[170px] truncate">
+                            <td className="py-2 px-2 text-[#1F2421] truncate">
                               {row.text}
                             </td>
-                            <td className="py-2 px-2.5 text-[#555C57] whitespace-nowrap text-[11px]">
+                            <td className="py-2 px-2 text-[#555C57] truncate text-[10.5px]">
                               {row.tags.join(', ') || '—'}
                             </td>
-                            <td className="py-2 px-2.5 whitespace-nowrap">
+                            <td className="py-2 px-2 text-center whitespace-nowrap">
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
                                   row.completed
-                                    ? 'bg-[#F2EFE9] text-[#8A8E88]'
+                                    ? 'bg-[#F2EFE9] text-[#5D645E]'
                                     : 'bg-[#EAF4EE] text-[#1D6F42]'
                                 }`}
                               >
@@ -920,7 +979,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         {/* (B-2) 共感セクション：日記が続かなかった人こそ、使ってみてほしい。 */}
         <section
           id="why-continue"
-          className="py-14 sm:py-18 px-4 sm:px-6 border-t border-[#EAE5DA]"
+          className="scroll-mt-20 py-14 sm:py-18 px-4 sm:px-6 border-t border-[#EAE5DA]"
           style={{ backgroundColor: '#F2EFE9' }}
         >
           <div className="max-w-6xl mx-auto">
@@ -943,16 +1002,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 {
                   icon: ClockIcon,
                   badge: 'ハードル 1',
-                  problem: '「ちゃんとした文章を書こうとして止まる」',
-                  title: '1行・10秒。つぶやき感覚でOK',
-                  desc: 'タイトルも長文もいりません。「眠い」「コーヒーがおいしかった」の1行だけでも、あとから見返すと立派な日記になります。',
+                  problem: '「夜にまとめて長文で振り返るのが大変」',
+                  title: 'その場で1行。思いついた瞬間に記録',
+                  desc: '1日の終わりに思い出して書く必要はありません。気づいたことや感じたことを、その場で1行サッと残すだけで、あとから見返すと立派な日記になります。',
                 },
                 {
                   icon: FeatherIcon,
                   badge: 'ハードル 2',
-                  problem: '「書けない日が続くと、罪悪感で開かなくなる」',
-                  title: '間が空いても責めない、やさしい設計',
-                  desc: '連続記録が途切れてもペナルティなし。言葉が出ない日は天気の気分アイコンだけでも残せて、また書きたい日に戻ってこられます。',
+                  problem: '「毎日書けないと意味がない気がする」',
+                  title: '少しずつログが積み重なるのを楽しむ',
+                  desc: '毎日埋めなくても大丈夫。書きたい日だけでも、ひと言だけでも、残したぶんだけ自分の足あとが少しずつ積み重なっていくのを楽しめます。',
                 },
                 {
                   icon: ShieldCheckIcon,
@@ -973,11 +1032,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                         <div className="w-10 h-10 rounded-xl bg-[#EAF4EE] border border-[#CFE0D5] flex items-center justify-center text-[#1D6F42]">
                           <IconComp className="w-5 h-5" />
                         </div>
-                        <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#EAE5DA] text-[#555C57]">
+                        <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] text-[#7A5120]">
                           {item.badge}
                         </span>
                       </div>
-                      <p className="text-xs text-[#8A8E88] mb-2">{item.problem}</p>
+                      <p className="text-xs text-[#5D645E] mb-2">{item.problem}</p>
                       <h3 className="text-base sm:text-lg font-bold text-[#1F2421] mb-2 leading-snug">
                         {item.title}
                       </h3>
@@ -993,7 +1052,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         {/* (C) 機能紹介セクション（Bentoグリッド） */}
         <section
           id="features"
-          className="py-16 sm:py-20 px-4 sm:px-6 border-t border-[#EAE5DA] bg-[#FAF9F5]"
+          className="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 border-t border-[#EAE5DA] bg-[#FAF9F5]"
         >
           <div className="max-w-6xl mx-auto">
             <div className="max-w-2xl mb-10">
@@ -1024,7 +1083,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </p>
                 </div>
 
-                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-2.5 sm:p-3.5">
+                <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-2.5 sm:p-3.5 space-y-2">
                   <DiaryCalendarCard
                     diary={sampleMonthDiary}
                     today={dates.today}
@@ -1034,12 +1093,32 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     onChangeMonth={(y, m) => {
                       setCalViewYear(y)
                       setCalViewMonth(m)
+                      setEmptyCalDate(null)
                     }}
-                    onSelectFilledDate={(iso) =>
+                    onSelectFilledDate={(iso) => {
+                      setEmptyCalDate(null)
                       setCalSelectedDate((prev) => (prev === iso ? null : iso))
-                    }
-                    onSelectEmptyDate={() => onNavigate('/app')}
+                    }}
+                    onSelectEmptyDate={(iso) => {
+                      setCalSelectedDate(null)
+                      setEmptyCalDate((prev) => (prev === iso ? null : iso))
+                    }}
                   />
+                  {emptyCalDate && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECD9BE] bg-[#FBF3E8] px-3 py-2 text-xs text-[#7A5120]"
+                    >
+                      <span>{emptyCalDate} はまだ記録がありません。</span>
+                      <button
+                        type="button"
+                        onClick={handleOpenGuest}
+                        className="font-semibold text-[#1D6F42] hover:underline cursor-pointer"
+                      >
+                        お試し画面で書く →
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1059,7 +1138,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 </div>
 
                 <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-3 space-y-2">
-                  <div className="text-[11px] text-[#8A8E88] px-1">
+                  <div className="text-[11px] text-[#5D645E] px-1">
                     クリックして完了を試せます
                   </div>
                   {bentoTodos.map((todo) => (
@@ -1077,7 +1156,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               {/* カード3：保存先は、あなたのGoogleドライブ */}
               <div
                 id="security"
-                className="lg:col-span-3 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6 shadow-[0_8px_24px_rgba(29,111,66,0.16)]"
+                className="scroll-mt-20 lg:col-span-3 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6 shadow-[0_8px_24px_rgba(29,111,66,0.16)]"
                 style={{ backgroundColor: '#1D6F42', color: '#FFFFFF' }}
               >
                 <div>
@@ -1094,7 +1173,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5 backdrop-blur-xs">
+                  <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5">
                     <div className="text-sm font-bold text-white mb-0.5">
                       むずかしい設定はいりません
                     </div>
@@ -1102,7 +1181,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       最初のボタン1回で自動準備
                     </div>
                   </div>
-                  <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5 backdrop-blur-xs">
+                  <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5">
                     <div className="text-sm font-bold text-white mb-0.5">
                       他のファイルは一切見ません
                     </div>
@@ -1131,10 +1210,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-4">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#555C57] mb-3">
                     <span className="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-[#EAE5DA]">
-                      <FolderOpenIcon className="w-3.5 h-3.5 text-[#8A8E88]" />
+                      <FolderOpenIcon className="w-3.5 h-3.5 text-[#5D645E]" />
                       マイドライブ
                     </span>
-                    <ChevronRightIcon className="w-3.5 h-3.5 text-[#A4A096]" />
+                    <ChevronRightIcon className="w-3.5 h-3.5 text-[#7A7770]" />
                     <span className="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-[#EAE5DA]">
                       <FolderOpenIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
                       Logpia
@@ -1152,7 +1231,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                         Logpia ToDo
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#8A8E88]">年またぎも安心</span>
+                    <span className="text-[11px] text-[#5D645E]">年またぎも安心</span>
                   </div>
                 </div>
               </div>
@@ -1160,6 +1239,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               {/* カード5：PC・iPhone・Androidで自動同期 */}
               <div className="lg:col-span-3 bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between gap-5">
                 <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
+                    <RefreshCwIcon className="w-3.5 h-3.5" />
+                    <span>マルチデバイス同期</span>
+                  </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
                     PC・iPhone・Androidで自動同期
                   </h3>
@@ -1192,7 +1275,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     </div>
                     <span className="text-[11px] text-[#555C57] font-medium text-center leading-tight">
                       スマホのホーム画面に追加OK
-                      <span className="block text-[10px] font-normal text-[#8A8E88]">
+                      <span className="block text-[10px] font-normal text-[#5D645E]">
                         ダウンロード不要で1タップ起動
                       </span>
                     </span>
@@ -1203,6 +1286,15 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               {/* カード6：タグ検索＆フィルタですぐ見つかる */}
               <div className="lg:col-span-3 bg-white rounded-[20px] p-6 border border-[#E6E2D8] shadow-[0_2px_12px_rgba(31,36,33,0.03)] flex flex-col justify-between gap-4">
                 <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium">
+                      <SearchIcon className="w-3.5 h-3.5" />
+                      <span>かんたん絞り込み</span>
+                    </div>
+                    <span className="text-[10px] text-[#5D645E] bg-[#F2EFE9] px-2 py-0.5 rounded-full">
+                      表示イメージ
+                    </span>
+                  </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
                     タグ検索＆フィルタですぐ見つかる
                   </h3>
@@ -1211,9 +1303,9 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </p>
                 </div>
 
-                <div className="bg-[#FAF9F5] rounded-xl border border-[#EAE5DA] p-3 space-y-2.5">
-                  <div className="bg-white rounded-lg border border-[#E6E2D8] px-3 py-1.5 flex items-center gap-2 text-xs text-[#8A8E88]">
-                    <SearchIcon className="w-3.5 h-3.5 text-[#8A8E88]" />
+                <div className="bg-[#FAF9F5] rounded-xl border border-[#EAE5DA] p-3 space-y-2.5" aria-hidden="true">
+                  <div className="bg-white rounded-lg border border-[#E6E2D8] px-3 py-1.5 flex items-center gap-2 text-xs text-[#5D645E]">
+                    <SearchIcon className="w-3.5 h-3.5 text-[#5D645E]" />
                     <span>本文・タグで検索…</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1237,20 +1329,20 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         {/* (D) AI連携セクション */}
         <section
           id="ai-integration"
-          className="py-16 sm:py-20 px-4 sm:px-6 border-y border-[#E6E2D8]"
+          className="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 border-y border-[#E6E2D8]"
           style={{ backgroundColor: '#F2EFE9', color: '#1F2421' }}
         >
           <div className="max-w-6xl mx-auto">
             <div className="max-w-3xl mb-8">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-widest text-[#1D6F42] mb-3">
-                <SparklesIcon className="w-3.5 h-3.5" />
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-widest text-[#7A5120] bg-[#FBF3E8] border border-[#ECD9BE] px-3 py-1 rounded-full mb-3">
+                <SparklesIcon className="w-3.5 h-3.5 text-[#D49A5A]" />
                 <span>おまけの楽しみ方（使いたい方だけ）</span>
               </div>
               <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#1F2421] leading-snug mb-3">
                 慣れてきたら、AIに振り返りを手伝ってもらうことも。
               </h2>
               <p className="text-sm sm:text-base text-[#555C57] leading-relaxed">
-                もちろん、普通に1行日記を書くだけでも十分です。もし使いたくなったら、普段のAIにシートを選ぶだけで「今月のよかったこと」などをまとめてもらえます。
+                もちろん、普通に日記を書くだけでも十分です。もし使いたくなったら、普段のAIにシートを選ぶだけで「今月のよかったこと」などをまとめてもらえます。
               </p>
             </div>
 
@@ -1260,16 +1352,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
                     1
                   </span>
-                  <span className="font-semibold">Logpiaで1行日記を記録</span>
+                  <span className="font-semibold">Logpiaで日記を記録</span>
                 </div>
-                <ArrowRightIcon className="w-4 h-4 text-[#A4A096] hidden sm:block shrink-0" />
+                <ArrowRightIcon className="w-4 h-4 text-[#7A7770] hidden sm:block shrink-0" />
                 <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
                   <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
                     2
                   </span>
                   <span className="font-semibold">Googleドライブに自動保存</span>
                 </div>
-                <ArrowRightIcon className="w-4 h-4 text-[#A4A096] hidden sm:block shrink-0" />
+                <ArrowRightIcon className="w-4 h-4 text-[#7A7770] hidden sm:block shrink-0" />
                 <div className="flex items-center gap-2.5 text-sm text-[#1F2421]">
                   <span className="w-6 h-6 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-bold flex items-center justify-center shrink-0">
                     3
@@ -1283,26 +1375,33 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mb-8">
+              <span className="text-[11px] text-[#5D645E] mr-1">活用できるAIの例：</span>
               {['Gemini', 'Gemini notebook', 'ChatGPT', 'Claude', 'Muse'].map((ai) => (
                 <span
                   key={ai}
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421] shadow-2xs"
+                  className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 border border-[#E6E2D8] text-xs font-medium text-[#555C57]"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#1D6F42]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D49A5A]" aria-hidden="true" />
                   {ai}
                 </span>
               ))}
             </div>
 
-            <div className="bg-white border border-[#E6E2D8] rounded-[20px] p-4 sm:p-6 shadow-[0_4px_20px_rgba(31,36,33,0.04)] mb-6">
+            <div className="bg-white border border-[#E6E2D8] rounded-[20px] p-4 sm:p-6 shadow-[0_4px_20px_rgba(31,36,33,0.04)] mb-5">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                <div className="lg:col-span-5 flex flex-col gap-2.5">
+                <div
+                  role="tablist"
+                  aria-label="AI振り返り例"
+                  className="lg:col-span-5 flex flex-col gap-2.5"
+                >
                   {AI_SCENARIOS.map((item) => {
                     const isActive = item.id === activeAiId
                     return (
                       <button
                         key={item.id}
                         type="button"
+                        role="tab"
+                        aria-selected={isActive}
                         onClick={() => setActiveAiId(item.id)}
                         className={`text-left p-4 rounded-xl border transition-all cursor-pointer relative overflow-hidden ${
                           isActive
@@ -1341,7 +1440,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   })}
                 </div>
 
-                <div className="lg:col-span-7 bg-[#FAF9F5] border border-[#EAE5DA] rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+                <div
+                  role="tabpanel"
+                  aria-live="polite"
+                  className="lg:col-span-7 bg-[#FAF9F5] border border-[#EAE5DA] rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+                >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-[#E6E2D8]">
                       <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white border border-[#E6E2D8] text-xs font-medium text-[#1F2421]">
@@ -1398,39 +1501,41 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               </div>
             </div>
 
-            <div className="bg-white border border-[#CFE0D5] rounded-[20px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-[0_2px_12px_rgba(29,111,66,0.04)]">
-              <div className="max-w-2xl">
-                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EAF4EE] text-[#1D6F42] mb-2">
-                  さらに一歩先へ
+            <details className="group bg-white border border-[#CFE0D5] rounded-[20px] px-5 py-4 shadow-[0_2px_12px_rgba(29,111,66,0.03)]">
+              <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-3 text-sm font-semibold text-[#1F2421]">
+                <span className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] text-[#7A5120] shrink-0">
+                    さらに一歩先へ
+                  </span>
+                  <span>Google公式連携に対応したAIエージェントで毎週の振り返りをおまかせ</span>
                 </span>
-                <h3 className="text-base sm:text-lg font-bold text-[#1F2421] mb-1.5">
-                  Google公式連携に対応したAIエージェントなら、毎週の振り返りまでおまかせ。
-                </h3>
-                <p className="text-xs sm:text-sm text-[#555C57] leading-relaxed">
+                <ChevronDownIcon className="w-4 h-4 shrink-0 text-[#5D645E] transition-transform duration-200 group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 pt-3 border-t border-[#F0ECE2] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <p className="max-w-2xl text-xs sm:text-sm text-[#555C57] leading-relaxed">
                   Geminiや対応AIエージェントからGoogleドライブを接続すれば、わざわざ開きに行かなくても、日曜夜の振り返りや予定整理まで自動で。※連携設定はあなたのAI側で行います。Logpiaが自動でAIへデータを送ることはありません。
                 </p>
+                <div className="flex flex-wrap gap-2 lg:justify-end shrink-0">
+                  {[
+                    '毎週の振り返りを自動で',
+                    '空き時間に予定を相談',
+                    '気分の変化をまとめて見直し',
+                  ].map((chip) => (
+                    <span
+                      key={chip}
+                      className="px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-xs font-medium text-[#1D6F42]"
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                </div>
               </div>
-
-              <div className="flex flex-wrap gap-2 lg:justify-end shrink-0">
-                {[
-                  '毎週の振り返りを自動で',
-                  '空き時間に予定を相談',
-                  '気分の変化をまとめて見直し',
-                ].map((chip) => (
-                  <span
-                    key={chip}
-                    className="px-3 py-1.5 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-xs font-medium text-[#1D6F42]"
-                  >
-                    {chip}
-                  </span>
-                ))}
-              </div>
-            </div>
+            </details>
           </div>
         </section>
 
         {/* (D-2) よくある質問（FAQ）アコーディオン */}
-        <section id="faq" className="py-16 sm:py-20 px-4 sm:px-6 bg-[#FAF9F5]">
+        <section id="faq" className="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 bg-[#FAF9F5]">
           <div className="max-w-3xl mx-auto">
             <div className="text-center mb-10">
               <p className="text-xs font-semibold tracking-widest text-[#1D6F42] uppercase mb-2">
@@ -1447,6 +1552,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             <div className="space-y-3">
               {faqItems.map((item, index) => {
                 const isOpen = openFaqIndex === index
+                const panelId = `faq-panel-${index}`
                 return (
                   <div
                     key={item.q}
@@ -1460,6 +1566,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       type="button"
                       onClick={() => setOpenFaqIndex(isOpen ? -1 : index)}
                       aria-expanded={isOpen}
+                      aria-controls={panelId}
                       className="w-full px-5 sm:px-6 py-4 sm:py-5 text-left flex items-center justify-between gap-4 cursor-pointer"
                     >
                       <span className="text-sm sm:text-base font-bold text-[#1F2421] leading-snug">
@@ -1467,12 +1574,12 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       </span>
                       <ChevronDownIcon
                         className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
-                          isOpen ? 'rotate-180 text-[#1D6F42]' : 'text-[#8A8E88]'
+                          isOpen ? 'rotate-180 text-[#1D6F42]' : 'text-[#5D645E]'
                         }`}
                       />
                     </button>
                     {isOpen && (
-                      <div className="px-5 sm:px-6 pb-5 pt-0 animate-fade-slide">
+                      <div id={panelId} className="px-5 sm:px-6 pb-5 pt-0 animate-fade-slide">
                         <div className="pt-3 border-t border-[#F0ECE2] text-sm text-[#555C57] leading-relaxed">
                           {item.a}
                         </div>
@@ -1503,7 +1610,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               <button
                 type="button"
                 onClick={handleOpenApp}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white font-medium text-sm sm:text-base transition-colors shadow-sm cursor-pointer"
+                className="w-full sm:w-auto inline-flex min-h-[48px] items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white font-medium text-sm sm:text-base transition-colors shadow-sm cursor-pointer"
               >
                 {!isReturning && (
                   <span className="bg-white rounded-full p-1 flex items-center justify-center">
@@ -1514,8 +1621,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               </button>
               <button
                 type="button"
-                onClick={handleOpenApp}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 rounded-xl bg-white hover:bg-[#FAF9F5] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-base transition-colors cursor-pointer"
+                onClick={handleOpenGuest}
+                className="w-full sm:w-auto inline-flex min-h-[48px] items-center justify-center px-6 py-3.5 rounded-xl bg-white hover:bg-[#FAF9F5] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-base transition-colors cursor-pointer"
               >
                 お試し画面を見てみる
               </button>
@@ -1532,7 +1639,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             <span className="font-serif-brand text-sm font-semibold text-[#1F2421]">
               Logpia
             </span>
-            <span className="text-[#8A8E88]">© {dates.year} Hidapia Studio</span>
+            <span className="text-[#5D645E]">© {dates.year} Hidapia Studio</span>
           </div>
           <div className="flex items-center gap-5">
             <button
