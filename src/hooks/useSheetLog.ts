@@ -112,8 +112,8 @@ function getInitialSyncError(param: string | null): SyncError | null {
     return {
       kind: 'auth_unavailable',
       message: isEn
-        ? 'OAuth environment variables (or COOKIE_SECRET) are not configured.'
-        : 'OAuth環境変数（またはCOOKIE_SECRET）が未設定のため連携できません。',
+        ? 'Google sign-in is temporarily unavailable. Your entries stay on this device — please try again shortly.'
+        : 'ただいまGoogle連携を利用できません。記録はこの端末に残りますので、少し待ってからお試しください。',
     }
   }
   if (param && param !== 'connected' && param !== 'cancelled') {

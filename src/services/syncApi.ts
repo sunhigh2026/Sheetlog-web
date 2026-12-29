@@ -128,10 +128,17 @@ function mapErrorStatus(
       403,
     )
   }
-  if (status === 503 || code === 'unconfigured') {
+  if (code === 'unconfigured') {
     return new SyncApiError(
       'auth_unavailable',
-      'OAuth環境変数が未設定のため連携できません。',
+      'ただいまGoogle連携を利用できません。記録はこの端末に残りますので、少し待ってからお試しください。',
+      503,
+    )
+  }
+  if (status === 503) {
+    return new SyncApiError(
+      'network',
+      '一時的に接続できませんでした。記録はこの端末に保存されています。少し待ってから再試行してください。',
       503,
     )
   }
