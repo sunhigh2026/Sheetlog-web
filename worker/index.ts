@@ -272,7 +272,35 @@ async function handleRequest(request: Request, env: Env, ctx?: ExecutionContext)
   }
 
   // Static Assets SPA fallback (/, /app, /privacy, /terms, etc.)
-  return env.ASSETS.fetch(request)
+  const assetResponse = await env.ASSETS.fetch(request)
+  const contentType = (assetResponse.headers.get('Content-Type') ?? '').toLowerCase()
+  const isStaticFilePath =
+    pathname.startsWith('/assets/') ||
+    /\.(?:js|mjs|css|map|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|otf|json|txt|xml)$/i.test(
+      pathname,
+    )
+
+  if (isStaticFilePath && contentType.includes('text/html')) {
+    return new Response('Not Found', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    })
+  }
+
+  if (pathname === '/sw.js' || contentType.includes('text/html')) {
+    const headers = new Headers(assetResponse.headers)
+    headers.set('Cache-Control', 'no-cache')
+    return new Response(assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers,
+    })
+  }
+
+  return assetResponse
 }
 
 export default {

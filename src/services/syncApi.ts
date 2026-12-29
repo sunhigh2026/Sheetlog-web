@@ -149,12 +149,28 @@ function mapErrorStatus(
   )
 }
 
+const API_FETCH_TIMEOUT_MS = 12_000
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs = API_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 export async function fetchAuthMe(): Promise<AuthMeResponse> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { authenticated: false, configured: true, user: null }
   }
   try {
-    const res = await fetch('/api/auth/me', {
+    const res = await fetchWithTimeout('/api/auth/me', {
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -221,7 +237,7 @@ export async function pullYearFromServer(
 
   let res: Response
   try {
-    res = await fetch(`/api/sync/pull?${query.toString()}`, {
+    res = await fetchWithTimeout(`/api/sync/pull?${query.toString()}`, {
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -260,7 +276,7 @@ export async function pushBatchToServer(
 
   let res: Response
   try {
-    res = await fetch('/api/sync/push', {
+    res = await fetchWithTimeout('/api/sync/push', {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',

@@ -139,7 +139,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
       <div
         role="status"
         aria-live="polite"
-        className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F7F6F2] text-[#78756E]"
+        className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#FAF9F5] text-[#5D645E]"
       >
         <BrandMark size={40} />
         <div className="flex items-center gap-2 text-[13px]">

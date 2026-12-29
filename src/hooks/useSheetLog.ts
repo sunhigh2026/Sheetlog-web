@@ -463,50 +463,57 @@ export function useSheetLog() {
     }
 
     const bootstrap = async () => {
-      const me = await fetchAuthMe()
-      if (!active) return
+      try {
+        const me = await fetchAuthMe()
+        if (!active) return
 
-      if (me.authenticated && me.user) {
-        const previousEmail = loadLastEmail()
-        const switchedAccount =
-          Boolean(previousEmail && me.user.email) && previousEmail !== me.user.email
-        if (switchedAccount) {
-          clearAllLocalData()
-          diaryRef.current = []
-          setDiary([])
-          todosRef.current = []
-          setTodos([])
-          tagsDirtyRef.current = false
-          customTagsRef.current = DEFAULT_TAGS
-          setCustomTags(DEFAULT_TAGS)
-          spreadsheetUrlRef.current = null
-          setSpreadsheetUrl(null)
-          setFolderUrl(null)
-          setLastSyncedAt(null)
-          setHasLegacyTabs(false)
-          loadedYearsRef.current.clear()
+        if (me.authenticated && me.user) {
+          const previousEmail = loadLastEmail()
+          const switchedAccount =
+            Boolean(previousEmail && me.user.email) && previousEmail !== me.user.email
+          if (switchedAccount) {
+            clearAllLocalData()
+            diaryRef.current = []
+            setDiary([])
+            todosRef.current = []
+            setTodos([])
+            tagsDirtyRef.current = false
+            customTagsRef.current = DEFAULT_TAGS
+            setCustomTags(DEFAULT_TAGS)
+            spreadsheetUrlRef.current = null
+            setSpreadsheetUrl(null)
+            setFolderUrl(null)
+            setLastSyncedAt(null)
+            setHasLegacyTabs(false)
+            loadedYearsRef.current.clear()
+          }
+          if (me.user.email) {
+            saveLastEmail(me.user.email)
+          }
+          setUser(me.user)
+          userRef.current = me.user
+          saveWasConnected(true)
+          saveGuestMode(false)
+          setGuestMode(false)
+          setAuthChecked(true)
+          // Automatically uploads (merges) any pending local trial records (same account / first-time guest) and pulls latest
+          await syncWithServer({ year: currentYearRef.current })
+        } else {
+          if (me.expired || (loadWasConnected() && !authParam)) {
+            setSyncError({
+              kind: 'auth_expired',
+              message:
+                getCurrentLang() === 'en'
+                  ? 'Your Google session expired. Please reconnect in Settings.'
+                  : 'Googleアカウントの認証が切れました。設定から再連携してください。',
+            })
+          }
         }
-        if (me.user.email) {
-          saveLastEmail(me.user.email)
-        }
-        setUser(me.user)
-        userRef.current = me.user
-        saveWasConnected(true)
-        saveGuestMode(false)
-        setGuestMode(false)
-        setAuthChecked(true)
-        // Automatically uploads (merges) any pending local trial records (same account / first-time guest) and pulls latest
-        await syncWithServer({ year: currentYearRef.current })
-      } else {
-        setAuthChecked(true)
-        if (me.expired || (loadWasConnected() && !authParam)) {
-          setSyncError({
-            kind: 'auth_expired',
-            message:
-              getCurrentLang() === 'en'
-                ? 'Your Google session expired. Please reconnect in Settings.'
-                : 'Googleアカウントの認証が切れました。設定から再連携してください。',
-          })
+      } catch {
+        // Ensure unexpected bootstrap errors never trap the user on a loading screen
+      } finally {
+        if (active) {
+          setAuthChecked(true)
         }
       }
     }
