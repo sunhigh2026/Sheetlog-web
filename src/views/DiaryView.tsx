@@ -271,7 +271,10 @@ export function DiaryView({
           }
           onSelectEmptyDate={onComposeForDate}
         />
+      </div>
 
+      {/* Right Column: Search & Filters + Timeline */}
+      <div className="min-w-0 space-y-5">
         {/* Search + Mood + Tag Filters */}
         <div className="space-y-2.5">
           <div className="relative">
@@ -358,10 +361,7 @@ export function DiaryView({
             </div>
           )}
         </div>
-      </div>
 
-      {/* Right Column: Timeline */}
-      <div className="min-w-0 space-y-5">
         {selectedDate && (
           <div className="flex items-center gap-2 px-1">
             <button
