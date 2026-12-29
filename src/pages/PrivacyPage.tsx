@@ -163,7 +163,18 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
             </section>
 
             <section className="space-y-2.5 text-[14px] leading-[1.85] text-[#4B4944]">
-              <h2 className="text-[15.5px] font-semibold text-[#232220]">5. Operator &amp; Contact</h2>
+              <h2 className="text-[15.5px] font-semibold text-[#232220]">
+                5. Analytics (Google Analytics)
+              </h2>
+              <p>
+                Logpia uses Google Analytics to understand overall service usage (no journal
+                content, ToDo text, tags, email addresses, or other personal information is ever
+                sent).
+              </p>
+            </section>
+
+            <section className="space-y-2.5 text-[14px] leading-[1.85] text-[#4B4944]">
+              <h2 className="text-[15.5px] font-semibold text-[#232220]">6. Operator &amp; Contact</h2>
               <p>
                 Operator: Hidapia Studio
                 <br />
@@ -258,7 +269,16 @@ export function PrivacyPage({ onNavigate }: LegalPageProps) {
             </section>
 
             <section className="space-y-2.5 text-[14px] leading-[1.85] text-[#4B4944]">
-              <h2 className="text-[15.5px] font-semibold text-[#232220]">5. 運営者およびお問い合わせ</h2>
+              <h2 className="text-[15.5px] font-semibold text-[#232220]">
+                5. アクセス解析（Google Analytics）
+              </h2>
+              <p>
+                利用状況の把握のため Google Analytics を使用しています（日記の内容や個人情報は一切送信されません）。
+              </p>
+            </section>
+
+            <section className="space-y-2.5 text-[14px] leading-[1.85] text-[#4B4944]">
+              <h2 className="text-[15.5px] font-semibold text-[#232220]">6. 運営者およびお問い合わせ</h2>
               <p>
                 運営者：Hidapia Studio
                 <br />
