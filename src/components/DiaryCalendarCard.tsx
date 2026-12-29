@@ -40,6 +40,13 @@ function getRepresentativeMood(entries: DiaryEntry[]): MoodLevel | null {
   return bestMood
 }
 
+function getHeatmapBgClass(count: number): string {
+  if (count >= 4) return 'bg-[#C2DEC9] hover:bg-[#B4D5BC]'
+  if (count >= 2) return 'bg-[#DCECE1] hover:bg-[#CEE3D4]'
+  if (count === 1) return 'bg-[#EFF6F1] hover:bg-[#E2EFE6]'
+  return 'hover:bg-[#FAF9F5]'
+}
+
 export function DiaryCalendarCard({
   diary,
   today,
@@ -240,8 +247,24 @@ export function DiaryCalendarCard({
               }
 
               const info = dayMap.get(cell.date)
+              const count = info?.count ?? 0
               const isToday = cell.date === today
               const isSelected = cell.date === selectedDate
+              const heatmapBg =
+                count > 0 ? getHeatmapBgClass(count) : isToday ? 'bg-[#FAF9F5] hover:bg-[#F1F5F2]' : 'hover:bg-[#FAF9F5]'
+              const ringClass = isSelected
+                ? 'ring-2 ring-[#1F2421]/70'
+                : isToday
+                  ? 'ring-[1.5px] ring-[#1D6F42]'
+                  : ''
+              const cellLabel =
+                lang === 'en'
+                  ? info
+                    ? `${cell.date}: ${info.count} ${info.count === 1 ? 'entry' : 'entries'}`
+                    : `${cell.date}: 0 entries (write entry)`
+                  : info
+                    ? `${cell.date}: ${info.count}件`
+                    : `${cell.date}: 0件（この日の日記を書く）`
 
               return (
                 <button
@@ -250,31 +273,16 @@ export function DiaryCalendarCard({
                   onClick={() =>
                     info ? onSelectFilledDate(cell.date) : onSelectEmptyDate(cell.date)
                   }
-                  title={
-                    lang === 'en'
-                      ? info
-                        ? `${cell.date} (filter ${info.count} entries)`
-                        : `${cell.date} (write entry)`
-                      : info
-                        ? `${cell.date}（${info.count}件の記録で絞り込み）`
-                        : `${cell.date}（この日の日記を書く）`
-                  }
-                  className={`relative flex h-[46px] flex-col items-center justify-between rounded-[10px] py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 ${
-                    isSelected
-                      ? 'bg-[#F1EFE9] ring-1 ring-[#232220]/35'
-                      : isToday
-                        ? 'bg-[#FAF9F5] ring-1 ring-[#5B7B6F]/65 hover:bg-[#F1F5F2]'
-                        : info
-                          ? 'bg-[#FAF9F5]/80 hover:bg-[#F3F1EB]'
-                          : 'hover:bg-[#FAF9F5]'
-                  }`}
+                  title={cellLabel}
+                  aria-label={cellLabel}
+                  className={`relative flex h-[46px] flex-col items-center justify-between rounded-[10px] py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/45 ${heatmapBg} ${ringClass}`}
                 >
                   <span
                     className={`text-[11px] leading-none tabular-nums ${
                       isToday
-                        ? 'font-semibold text-[#5B7B6F]'
+                        ? 'font-semibold text-[#1D6F42]'
                         : info
-                          ? 'font-medium text-[#232220]'
+                          ? 'font-medium text-[#1F2421]'
                           : 'text-[#8A877F]'
                     }`}
                   >
@@ -296,7 +304,7 @@ export function DiaryCalendarCard({
                         />
                       )}
                       {info.count > 1 && (
-                        <span className="absolute top-0.5 right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#ECEAE2] px-0.5 text-[9px] font-medium leading-none tabular-nums text-[#5B5852]">
+                        <span className="absolute top-0.5 right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-white/80 px-0.5 text-[9px] font-medium leading-none tabular-nums text-[#1F2421]">
                           {info.count}
                         </span>
                       )}
@@ -308,11 +316,35 @@ export function DiaryCalendarCard({
               )
             })}
           </div>
-          <p className="mt-2 text-right text-[10.5px] text-[#A5A29A]">
-            {lang === 'en'
-              ? 'Tap filled day to filter · Tap empty day to write'
-              : '記入日タップで絞込 ／ 未記入日タップで新規作成'}
-          </p>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[10.5px] text-[#8A877F]">
+            <div
+              className="inline-flex items-center gap-1"
+              aria-label={lang === 'en' ? 'Entry count legend' : '投稿件数の濃淡凡例'}
+            >
+              <span>{lang === 'en' ? 'Less' : '少'}</span>
+              <span
+                className="h-2.5 w-2.5 rounded-[3px] border border-[#1D6F42]/15 bg-[#EFF6F1]"
+                title={lang === 'en' ? '1 entry' : '1件'}
+                aria-hidden="true"
+              />
+              <span
+                className="h-2.5 w-2.5 rounded-[3px] border border-[#1D6F42]/15 bg-[#DCECE1]"
+                title={lang === 'en' ? '2–3 entries' : '2〜3件'}
+                aria-hidden="true"
+              />
+              <span
+                className="h-2.5 w-2.5 rounded-[3px] border border-[#1D6F42]/15 bg-[#C2DEC9]"
+                title={lang === 'en' ? '4+ entries' : '4件以上'}
+                aria-hidden="true"
+              />
+              <span>{lang === 'en' ? 'More' : '多'}</span>
+            </div>
+            <p className="text-right text-[#A5A29A]">
+              {lang === 'en'
+                ? 'Tap filled day to filter · Tap empty day to write'
+                : '記入日タップで絞込 ／ 未記入日タップで新規作成'}
+            </p>
+          </div>
         </div>
       )}
     </section>
