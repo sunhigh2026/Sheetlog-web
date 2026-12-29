@@ -1,0 +1,51 @@
+# ログピア（Logpia）
+
+> Googleスプレッドシートに直接保存できる、インストール不要・サーバー非保存の無料Web日記＆ToDoアプリ。
+> A minimal, zero-server web journal and ToDo app that saves directly to your own Google Sheets.
+
+- Official URL: https://logpia.hidapia.com/
+- App URL: https://logpia.hidapia.com/app
+- Privacy Policy: https://logpia.hidapia.com/privacy
+- Terms of Service: https://logpia.hidapia.com/terms
+- Operator: Hidapia Studio
+- Languages: Japanese (`ja`), English (`en`)
+- Pricing: Core features currently free (data lives in the user's own Google Drive)
+
+## 主な特徴（Key Features）
+
+- **1行ログ＆ToDo一体型:** 思いついた瞬間に日記または期限・優先度付きToDoとして記録し、後から相互変換できます。
+- **Googleスプレッドシートに直接保存:** マイドライブの `Logpia` フォルダ配下に、日記は年別ファイル（`Logpia 2026` など）、ToDoは全期間共通ファイル（`Logpia ToDo`）として自動整理されます。
+- **Excel・スプレッドシート日記との違い:** スマホで表のセルを拡大して打つ手間がなく、専用入力欄からサッと追記。Googleスプレッドシートからいつでも Excel 形式（`.xlsx`）でダウンロード・グラフ作成できます。
+- **Googleフォーム日記との違い:** 送信だけでなく、カレンダー（投稿件数ヒートマップ・5段階の天気気分アイコン・気分なし記録ドット付き）やタイムラインで見返し・タグ／気分／キーワード検索・編集まで完結します。
+- **AI振り返り対応:** 「AI用にコピー」ボタンで期間を絞ってコピーし、Gemini・ChatGPT・Claude・Gemini notebook（旧 NotebookLM）などへ貼り付けて振り返れます。ユーザー自身のAI側からGoogleドライブのシートを読み込むことも可能です（Logpiaから外部AIへ自動送信はしません）。
+- **PWA（ホーム画面に追加）:** ストアからのダウンロード不要で、iPhone / Android / PC のブラウザからそのまま使え、ホーム画面に追加すると1タップで起動できます。
+- **バイリンガル対応（JA / EN）:** 日本語・英語UIに対応。既存スプレッドシートのスキーマ（タブ名・ヘッダー・状態値）を自動判別し、作成時の言語のまま安全に読み書きします。
+
+## セキュリティ・プライバシー構成（Security & Privacy）
+
+- **サーバー非保存:** データベース（KV / D1等）やサーバーログに日記・ToDoの本文を一切保存・出力しません。Cloudflare Workers は認証と Google API 通信の中継のみを行います。
+- **最小権限 OAuth 2.0:** `drive.file` と `openid email profile` のみを使用（PKCE / `state` 検証付き）。Logpia 自身が作成した専用ファイル以外には一切アクセスできません。
+- **セッション・通信保護:** セッション Cookie は `HttpOnly; Secure; SameSite=Lax`（AES-256-GCM 暗号化）。全 `/api/*` レスポンスに `Cache-Control: no-store` を付与し、Service Worker も `/api/*` をキャッシュしません。
+- **スプレッドシート保護:** 書き込みはすべて `valueInputOption: 'RAW'`（数式インジェクション対策）。1行目ヘッダー検証ガードと警告付きシート保護を適用しています。
+- **Google API Services User Data Policy:** Limited Use 要件を遵守。広告利用・第三者提供・AI/MLモデル学習には一切使用しません。
+- **解析ツール:** 利用状況把握のため Google Analytics を使用しています（日記内容・ToDo内容・タグ・メールアドレス・スプレッドシートIDなどの個人データは一切送信しません）。
+
+## よくある質問（FAQ Summary）
+
+- **Q: 本当に無料ですか？**
+  - A: 現在は基本機能を無料で提供しています。データ保存先がユーザー自身のGoogleドライブのため低コストで運営でき、事前の案内なく勝手に課金されることはありません。
+- **Q: 書いた日記を運営に見られることはありますか？**
+  - A: ありません。開発者のサーバーには保存せず、ブラウザからユーザー自身のGoogleドライブへ直接保存します。お試しモードも端末ブラウザ内のみです。
+- **Q: ドライブ内の他のファイルも見られますか？**
+  - A: いいえ。最小権限スコープ `drive.file` のため、Logpia が作成したファイル以外にはアクセスできません。
+- **Q: Excel（.xlsx）で書き出せますか？**
+  - A: はい。Googleスプレッドシートの「ファイル → ダウンロード → Microsoft Excel（.xlsx）」からいつでも書き出せます。
+- **Q: サービスを使わなくなっても記録は残りますか？**
+  - A: はい。すべての記録がユーザー自身のGoogleドライブ上に残ります。
+
+## Pages
+
+- [Landing Page](https://logpia.hidapia.com/): Product overview, interactive live demo, and FAQ
+- [Web App](https://logpia.hidapia.com/app): Journal and ToDo workspace (Google Drive sync or guest mode)
+- [Privacy Policy](https://logpia.hidapia.com/privacy): Data handling, minimal OAuth scope, Limited Use pledge, and analytics disclosure
+- [Terms of Service](https://logpia.hidapia.com/terms): Terms of use and operator contact

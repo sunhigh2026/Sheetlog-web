@@ -48,6 +48,78 @@
         }
       }
     </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "本当に無料ですか？あとから課金されることはありませんか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "現在は基本機能を無料で提供しています。データ保存先があなた自身のGoogleドライブのため低コストで運営できており、事前のご案内なく勝手に課金されることはありません。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "書いた日記を開発者や他の人に見られることはありますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "ありません。日記やToDoの内容は開発者のサーバーには一切保存せず、あなたのブラウザからあなた自身のGoogleドライブへ直接保存されます。お試しモードの場合も、お使いの端末のブラウザ内だけに保存され外部には送信されません。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Google連携すると、ドライブ内の他のファイルも見られてしまいますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "いいえ。Googleの最小権限スコープ（drive.file）のみを使用しているため、Logpia がアクセスできるのは Logpia 自身が作成した専用シート（Logpia 2026 など）だけです。ドライブ内にある他の書類や写真などは一切読み取れません。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "作成されたスプレッドシートを自分で開いて編集したり、グラフを作ったりできますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "はい、自由に活用できます。誤操作を防ぐため同期タブには警告付き保護をかけていますが、新しいタブを追加してグラフや集計表を作ったり、Excel形式で書き出したりするのは安全に行えます。万が一列を消してしまった場合も、同期を自動停止してデータを保護します。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "スプレッドシート・Excel・Googleフォームで直接日記を書くのと何が違いますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "スマホ入力がかんたん（小さなセルを拡大して打つ手間がなく専用入力欄からサッと送信して整った行へ自動保存）、そのまま振り返れる（Googleフォーム日記と違いカレンダーやタイムラインで見返し・タグ／気分／キーワード検索・編集まで完結）、自分のドライブ保存＆Excel書き出し自由（いつでも .xlsx 形式でダウンロード可能）、AI振り返りにもすぐ使える（「AI用にコピー」で Gemini・ChatGPT・Gemini notebook（旧 NotebookLM）などへ貼り付けて振り返り可能）の4点が特徴です。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "iPhoneやAndroidのスマホアプリはありますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "ストアからのダウンロード不要で、ホーム画面に追加すればアプリ感覚で1タップ起動できます。PCとスマホの両方でログインしておけば、書いた記録は自動で同期されます。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "途中で使うのをやめても、これまで書いた日記は残りますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "はい、ずっと手元に残ります。データはあなたのGoogleドライブ内に年別のスプレッドシート（Logpia 2026 など）として保存されているため、万が一サービスを使わなくなっても記録が消える心配はありません。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "セキュリティやデータ管理の詳しい仕組み（技術構成）を教えてください",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "運営サーバーに日記を持たず、Logpia が作成したファイル以外に触れません。フロントエンド（React）と中継API（Cloudflare Workers）で構成され、DB（KV / D1等）やサーバーログに日記・ToDoの本文を一切保存・出力しません。OAuth 2.0（PKCE / state検証付き）で drive.file と openid email profile のみを要求し、セッションは HttpOnly / Secure / SameSite=Lax Cookie、API応答は Cache-Control: no-store で保護。Sheets書き込みはすべて valueInputOption: RAW で数式インジェクションを防止しています。"
+            }
+          }
+        ]
+      }
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Logpia" />
