@@ -237,7 +237,7 @@ export interface AppTranslation {
 export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
   ja: {
     meta: {
-      title: 'Logpia｜インストール不要でブラウザから使える、スプレッドシートに貯まる日記帳',
+      title: 'ログピア（Logpia）｜Googleスプレッドシートで書く無料の日記・1行ログアプリ',
     },
     common: {
       cancel: 'キャンセル',

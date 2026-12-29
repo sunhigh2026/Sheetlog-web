@@ -215,6 +215,33 @@ function buildFaqItems(year: number, lang: 'ja' | 'en') {
         a: 'Yes. Synced tabs use warning-only protection to prevent accidental edits, and you can freely add extra tabs for charts, pivots, or Excel exports. If a required column is accidentally removed, sync automatically pauses to protect your data.',
       },
       {
+        q: 'How is Logpia different from writing a diary directly in Google Sheets, Excel, or Google Forms?',
+        a: (
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              <strong className="font-semibold text-[#1F2421]">Easy mobile typing:</strong> Unlike
+              pinching tiny cells in Excel or Google Sheets on your phone, Logpia gives you a clean
+              composer that appends neat rows automatically.
+            </li>
+            <li>
+              <strong className="font-semibold text-[#1F2421]">Built to look back:</strong> Unlike
+              one-way Google Forms diaries, you can browse your entries in a calendar and timeline,
+              filter by mood or tag, and edit anytime.
+            </li>
+            <li>
+              <strong className="font-semibold text-[#1F2421]">Always yours &amp; Excel-ready:</strong>{' '}
+              Everything stays in your own Google Drive and can be downloaded as Excel (.xlsx)
+              anytime.
+            </li>
+            <li>
+              <strong className="font-semibold text-[#1F2421]">AI reflection ready:</strong> Copy
+              filtered logs in one tap for Gemini, ChatGPT, or Gemini notebook (formerly
+              NotebookLM).
+            </li>
+          </ul>
+        ),
+      },
+      {
         q: 'Is there an iPhone or Android app?',
         a: 'No app store download is needed. Add Logpia to your Home Screen from your mobile browser for 1-tap app-like launching, and everything stays in sync between phone and desktop.',
       },
@@ -292,6 +319,29 @@ function buildFaqItems(year: number, lang: 'ja' | 'en') {
     {
       q: '作成されたスプレッドシートを自分で開いて編集したり、グラフを作ったりできますか？',
       a: 'はい、自由に活用できます。誤操作を防ぐため同期タブには警告付き保護をかけていますが、新しいタブを追加してグラフや集計表を作ったり、Excel形式で書き出したりするのは安全に行えます。万が一列を消してしまった場合も、同期を自動停止してデータを保護します。',
+    },
+    {
+      q: 'スプレッドシート・Excel・Googleフォームで直接日記を書くのと何が違いますか？',
+      a: (
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            <strong className="font-semibold text-[#1F2421]">スマホ入力がかんたん：</strong>
+            Excel やスプレッドシートの小さなセルを拡大して打つ手間がなく、専用の入力欄からサッと送信するだけで整った行へ自動保存されます。
+          </li>
+          <li>
+            <strong className="font-semibold text-[#1F2421]">そのまま振り返れる：</strong>
+            送信だけの Google フォーム日記と違い、カレンダーやタイムラインで見返し・タグ／気分／キーワード検索・編集まで完結します。
+          </li>
+          <li>
+            <strong className="font-semibold text-[#1F2421]">自分のドライブ保存＆Excel書き出し自由：</strong>
+            データは自分の Google ドライブに残り、シートからいつでも Excel 形式（.xlsx）でダウンロードできます。
+          </li>
+          <li>
+            <strong className="font-semibold text-[#1F2421]">AI振り返りにもすぐ使える：</strong>
+            「AI用にコピー」で Gemini・ChatGPT・Gemini notebook（旧 NotebookLM）などへそのまま貼り付けて振り返れます。
+          </li>
+        </ul>
+      ),
     },
     {
       q: 'iPhoneやAndroidのスマホアプリはありますか？',
