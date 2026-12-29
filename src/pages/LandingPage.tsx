@@ -215,10 +215,6 @@ function buildFaqItems(year: number, lang: 'ja' | 'en') {
         a: 'Yes. Synced tabs use warning-only protection to prevent accidental edits, and you can freely add extra tabs for charts, pivots, or Excel exports. If a required column is accidentally removed, sync automatically pauses to protect your data.',
       },
       {
-        q: 'Can I save or download my diary as an Excel (.xlsx) file?',
-        a: `Yes. Open your Logpia ${year} or Logpia ToDo spreadsheet in Google Sheets and choose File → Download → Microsoft Excel (.xlsx) anytime — no lock-in.`,
-      },
-      {
         q: 'Is there an iPhone or Android app?',
         a: 'No app store download is needed. Add Logpia to your Home Screen from your mobile browser for 1-tap app-like launching, and everything stays in sync between phone and desktop.',
       },
@@ -296,10 +292,6 @@ function buildFaqItems(year: number, lang: 'ja' | 'en') {
     {
       q: '作成されたスプレッドシートを自分で開いて編集したり、グラフを作ったりできますか？',
       a: 'はい、自由に活用できます。誤操作を防ぐため同期タブには警告付き保護をかけていますが、新しいタブを追加してグラフや集計表を作ったり、Excel形式で書き出したりするのは安全に行えます。万が一列を消してしまった場合も、同期を自動停止してデータを保護します。',
-    },
-    {
-      q: 'Excel形式（.xlsx）で保存・ダウンロードできますか？',
-      a: `はい、いつでも保存できます。Googleスプレッドシートで「Logpia ${year}」や「Logpia ToDo」を開き、「ファイル」→「ダウンロード」→「Microsoft Excel（.xlsx）」を選ぶだけで簡単にバックアップできます。`,
     },
     {
       q: 'iPhoneやAndroidのスマホアプリはありますか？',
@@ -922,10 +914,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </>
                 ) : (
                   <>
-                    <span className="text-[#1D6F42] lp-amber-marker">スプレッドシート</span>
-                    で書く、
-                    <br className="hidden sm:inline" />
-                    一番続く日記アプリ
+                    毎日の日記を、あなたの
+                    <br className="hidden sm:inline" />{' '}
+                    <span className="whitespace-nowrap">
+                      <span className="text-[#1D6F42] lp-amber-marker">Googleスプレッドシート</span>へ。
+                    </span>
                   </>
                 )}
               </h1>
@@ -1793,83 +1786,6 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        {/* (C-2) スプレッドシート・Excel日記との比較／特徴（SEO H2セクション） */}
-        <section
-          id="sheet-diary-features"
-          className="scroll-mt-20 py-16 sm:py-22 px-4 sm:px-6 border-t border-[#E6E0D3] bg-[#F4F1EA]"
-        >
-          <div className="max-w-5xl mx-auto">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-[#1D6F42] uppercase mb-6">
-              <span className="w-6 h-px bg-[#D49A5A]" aria-hidden="true" />
-              {isEn ? 'WHY SPREADSHEET' : 'スプレッドシート日記との違い'}
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
-              {(isEn
-                ? [
-                    {
-                      num: '01',
-                      title: 'Fixes the pain of typing spreadsheet journals on your phone',
-                      body: 'No more pinching tiny cells in Excel or Google Sheets on mobile. Logpia gives you a clean, thumb-friendly note composer that saves straight into neat spreadsheet rows.',
-                    },
-                    {
-                      num: '02',
-                      title: 'Unlike Google Forms, review entries right in a timeline',
-                      body: 'Form-based diaries only let you submit one way. Logpia displays your entries in a calendar and timeline where you can search, filter by mood or tag, and edit anytime.',
-                    },
-                    {
-                      num: '03',
-                      title: 'Stored in your own Google Drive (free Excel export anytime)',
-                      body: 'Your entries stay inside your personal Google Sheets — never locked in a proprietary app database. Download as Excel (.xlsx) or build charts freely whenever you want.',
-                    },
-                    {
-                      num: '04',
-                      title: '1-tap copy for AI reflection with Gemini, ChatGPT & Gemini notebook',
-                      body: 'Copy filtered days, weeks, or months in one tap to reflect in your favorite AI tool, or connect your own Drive sheet from your AI side (including former NotebookLM workflows).',
-                    },
-                  ]
-                : [
-                    {
-                      num: '01',
-                      title: 'Excel・スプレッドシート日記の「スマホ入力が面倒」を解決',
-                      body: 'スマホで表のセルを拡大しながら打つ手間はいりません。日記専用のすっきりした入力欄から、思いついた1行をサッと送信するだけで整ったシートへ自動追記されます。',
-                    },
-                    {
-                      num: '02',
-                      title: 'Googleフォーム日記と違い、タイムラインでそのまま振り返れる',
-                      body: '送信だけのフォーム日記と異なり、Logpiaならカレンダーやタイムラインで過去の記録をすぐに見返せます。タグ・気分・キーワード検索や編集もその場で完結します。',
-                    },
-                    {
-                      num: '03',
-                      title: 'データは自分のGoogleドライブに保存（Excel形式での書き出しも自由）',
-                      body: '開発者のサーバーに本文は保存せず、あなたのGoogleドライブにだけ残ります。GoogleスプレッドシートからいつでもExcel形式（.xlsx）でダウンロードでき、グラフ作成も自由です。',
-                    },
-                    {
-                      num: '04',
-                      title: 'Gemini・ChatGPT・Gemini notebookへワンタップでAI振り返り連携',
-                      body: '「AI用にコピー」ボタンで今週・今月の日記をまとめてコピーし、普段お使いのAIへ貼り付けるだけで振り返り完了。AI側から自分のシートを読み込んで使うこともできます（旧 NotebookLM などのAIでも活用OK）。',
-                    },
-                  ]
-              ).map((feature) => (
-                <article
-                  key={feature.num}
-                  className="rounded-[20px] border border-[#E2DCCE] bg-white p-6 sm:p-7 shadow-[0_2px_10px_rgba(31,36,33,0.03)]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="font-serif-brand text-sm font-semibold tracking-wider text-[#1D6F42]"
-                  >
-                    {feature.num}
-                  </span>
-                  <h2 className="mt-2 font-serif-jp text-[18px] sm:text-[19px] font-bold leading-[1.45] text-[#1F2421]">
-                    {feature.title}
-                  </h2>
-                  <p className="mt-2.5 text-sm leading-[1.8] text-[#555C57]">{feature.body}</p>
-                </article>
-              ))}
             </div>
           </div>
         </section>
