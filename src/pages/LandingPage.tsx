@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BottomNav } from '../components/BottomNav'
 import { BrandMark } from '../components/BrandMark'
+import { LanguageToggle } from '../components/LanguageToggle'
 import { SHOW_OAUTH_UNVERIFIED_NOTICE } from '../config'
 import { ComposerCard } from '../components/ComposerCard'
 import { DiaryCalendarCard } from '../components/DiaryCalendarCard'
@@ -25,10 +26,10 @@ import {
 import { MoodIcon } from '../components/MoodIcons'
 import { TodoRow } from '../components/TodoRow'
 import type { AppRoute } from '../hooks/usePathname'
+import { useI18n } from '../i18n/I18nContext'
 import { hasLocalUserData, loadGuestMode, loadWasConnected } from '../services/storage'
 import { fetchAuthMe, hasAuthHintCookie } from '../services/syncApi'
 import {
-  getMoodLabel,
   type DiaryEntry,
   type MoodLevel,
   type TabId,
@@ -65,9 +66,10 @@ interface DemoTodoRow {
   priority: TodoPriority | null
 }
 
-const DEFAULT_DEMO_TAGS = ['仕事', '日常', '学び', '健康', '買い物']
+const DEFAULT_DEMO_TAGS_JA = ['仕事', '日常', '学び', '健康', '買い物']
+const DEFAULT_DEMO_TAGS_EN = ['work', 'daily', 'learning', 'health', 'shopping']
 
-const AI_SCENARIOS = [
+const AI_SCENARIOS_JA = [
   {
     id: 'monthly',
     title: '月末のがんばり要約',
@@ -126,13 +128,146 @@ const AI_SCENARIOS = [
   },
 ] as const
 
-const PRIORITY_LABEL: Record<TodoPriority, string> = {
-  high: '高',
-  medium: '中',
-  low: '低',
-}
+const AI_SCENARIOS_EN = [
+  {
+    id: 'monthly',
+    title: 'Monthly wins recap',
+    subtitle: 'Surface quiet progress from short daily notes',
+    prompt: 'Summarize my wins and progress this month',
+    aiName: 'Gemini',
+    responseLead:
+      'You logged 4 clear milestones this month — including finishing initial setup and starting a new morning habit. Even during busy weeks, your short check-ins kept momentum steady.',
+    highlights: [
+      'Yesterday: Sketched out a new habit and logged the first note (Mood: Good)',
+      'Today: Finished initial setup and felt relieved (Mood: Good)',
+      'Streak: Stayed consistent with short, pressure-free entries',
+    ],
+  },
+  {
+    id: 'mood',
+    title: 'Mood pattern check',
+    subtitle: 'Spot what helps you bounce back from low days',
+    prompt: 'When did I feel low, and what helped me recover?',
+    aiName: 'Claude',
+    responseLead:
+      'Days after logging "Low" that include #walk or #deepwork bounced back to "Good" about 80% of the time. Small, hands-on output seems to be your most reliable reset.',
+    highlights: [
+      'Common dip: Midweek evenings after short sleep and stacked tasks',
+      'Top reset: A 15-minute morning walk or focused creative session',
+      'Suggestion: Write one quick line on rough nights and revisit tomorrow',
+    ],
+  },
+  {
+    id: 'todo',
+    title: 'Prioritize tomorrow',
+    subtitle: 'Pick the top 3 open tasks without overwhelm',
+    prompt: 'Pick the 3 most important open ToDos for tomorrow',
+    aiName: 'ChatGPT',
+    responseLead:
+      'Out of 7 open tasks, these 3 are closest to their deadlines. The remaining 4 can wait until the weekend so you can focus cleanly on one morning win.',
+    highlights: [
+      '1. Review application paperwork (Morning · High)',
+      '2. Test mobile layout on device (Afternoon · Medium)',
+      '3. Organize weekend grocery list (Evening · 5 min)',
+    ],
+  },
+  {
+    id: 'radio',
+    title: 'Past log search & audio',
+    subtitle: 'Look back a year ago or listen in Gemini notebook',
+    prompt: 'What was on my mind around this time last year?',
+    aiName: 'Gemini notebook',
+    responseLead:
+      'Last year around this time you noted overbooking your week — then logged "Felt great after a slow weekend." Load your sheet into Gemini notebook to generate a quick audio recap.',
+    highlights: [
+      'Year-ago note: "Probably packed too much into this week…"',
+      'Following week: "Left the phone aside to read — best afternoon"',
+      'Audio overview: Turn a full year of entries into a spoken recap',
+    ],
+  },
+] as const
 
-function buildFaqItems(year: number) {
+function buildFaqItems(year: number, lang: 'ja' | 'en') {
+  if (lang === 'en') {
+    return [
+      {
+        q: 'Is it really free? Will I be charged later?',
+        a: 'Core features are currently free. Because your entries live in your own Google Drive rather than our database, operating costs stay low — and you will never be charged without clear prior notice.',
+      },
+      {
+        q: 'Can the developer or anyone else read my journal?',
+        a: 'No. Your diary entries and ToDos are never saved on our servers. They sync directly from your browser to your own Google Drive. In guest mode, entries stay solely inside your browser.',
+      },
+      {
+        q: 'Does connecting Google let Logpia view other files in my Drive?',
+        a: `No. Logpia uses Google’s least-privilege drive.file scope, so it can only access the spreadsheets it creates itself (such as Logpia ${year} and Logpia ToDo). Your photos and other Drive files stay completely off-limits.`,
+      },
+      ...(SHOW_OAUTH_UNVERIFIED_NOTICE
+        ? [
+            {
+              q: 'I saw "This app isn’t verified" during sign-in. Is it safe?',
+              a: 'That notice may appear while Google verification is in progress. You can continue safely: (1) click "Advanced" in the bottom-left, (2) click "Go to Logpia (unsafe)", then (3) click "Continue". Logpia only requests the minimal drive.file scope.',
+            },
+          ]
+        : []),
+      {
+        q: 'Can I open the spreadsheet directly to edit or make charts?',
+        a: 'Yes. Synced tabs use warning-only protection to prevent accidental edits, and you can freely add extra tabs for charts, pivots, or Excel exports. If a required column is accidentally removed, sync automatically pauses to protect your data.',
+      },
+      {
+        q: 'Is there an iPhone or Android app?',
+        a: 'No app store download is needed. Add Logpia to your Home Screen from your mobile browser for 1-tap app-like launching, and everything stays in sync between phone and desktop.',
+      },
+      {
+        q: 'What happens to my entries if I stop using Logpia?',
+        a: `They stay in your hands forever. Everything is stored as regular spreadsheets (Logpia ${year}, Logpia ToDo) inside your own Google Drive.`,
+      },
+      {
+        q: 'Can you share the technical and security architecture?',
+        a: (
+          <div className="space-y-2.5">
+            <p className="rounded-lg border border-[#ECD9BE] bg-[#FBF3E8] px-3 py-2 font-semibold text-[#1F2421]">
+              In short: zero journal data on our servers, and access strictly limited to files
+              Logpia creates.
+            </p>
+            <p>
+              Logpia is designed around least-privilege access and zero server-side storage for
+              user journal content.
+            </p>
+            <ul className="list-disc space-y-2 pl-5">
+              <li>
+                <strong className="font-semibold text-[#1F2421]">Storage &amp; architecture:</strong>{' '}
+                Built with React and a stateless Cloudflare Workers API relay. The worker only
+                handles OAuth and forwards Google API requests — no database (KV/D1) or server logs
+                ever store your diary or ToDo text. Entries live only in your Google Drive{' '}
+                <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">Logpia</code>{' '}
+                folder.
+              </li>
+              <li>
+                <strong className="font-semibold text-[#1F2421]">Least-privilege OAuth:</strong>{' '}
+                Uses OAuth 2.0 with PKCE and <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">state</code>{' '}
+                verification, requesting only <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">drive.file</code>{' '}
+                and basic profile (<code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">openid email profile</code>).
+              </li>
+              <li>
+                <strong className="font-semibold text-[#1F2421]">Session &amp; cache protection:</strong>{' '}
+                Sessions use <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">HttpOnly; Secure; SameSite=Lax</code>{' '}
+                cookies, and every API response sets <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">Cache-Control: no-store</code>.
+                The Service Worker always bypasses <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">/api/*</code>.
+              </li>
+              <li>
+                <strong className="font-semibold text-[#1F2421]">Spreadsheet safety:</strong>{' '}
+                Every Sheets write uses <code className="rounded bg-[#F2EFE9] px-1 py-0.5 text-[12.5px]">valueInputOption: RAW</code>{' '}
+                to prevent formula injection, paired with row-1 header validation and warning-only
+                sheet protection.
+              </li>
+            </ul>
+          </div>
+        ),
+      },
+    ]
+  }
+
   return [
     {
       q: '本当に無料ですか？あとから課金されることはありませんか？',
@@ -200,21 +335,42 @@ function buildFaqItems(year: number) {
   ]
 }
 
-function buildSampleMonthDiary(year: number, month: number, today: string): DiaryEntry[] {
+function buildSampleMonthDiary(
+  year: number,
+  month: number,
+  today: string,
+  lang: 'ja' | 'en',
+): DiaryEntry[] {
   const { day: todayDay } = parseDateParts(today)
   const moodCycle: MoodLevel[] = [4, 3, 4, 2, 4, 5, 4, 3, 5, 4, 4, 3, 4, 5, 2, 4, 3, 4, 5, 4, 4]
-  const sampleBodies = [
-    '夕方に少し散歩したら気分がすっきりした。',
-    '気になっていたタスクが1つ片付いた。',
-    'コーヒーがおいしくてほっと一息。',
-    '今日は早めに休むことにした。',
-    '読みかけの本を10ページ進められた。',
-  ]
-  const sampleMorningBodies = [
-    '朝の空気が気持ちよかった。',
-    '予定を3つだけに絞ってスタート。',
-    'よく眠れて頭が軽い。',
-  ]
+  const sampleBodies =
+    lang === 'en'
+      ? [
+          'Took a short evening walk and cleared my head.',
+          'Checked off a task that had been sitting on my list.',
+          'Quiet afternoon coffee break felt really good.',
+          'Decided to turn in early tonight.',
+          'Read 10 pages of my book before bed.',
+        ]
+      : [
+          '夕方に少し散歩したら気分がすっきりした。',
+          '気になっていたタスクが1つ片付いた。',
+          'コーヒーがおいしくてほっと一息。',
+          '今日は早めに休むことにした。',
+          '読みかけの本を10ページ進められた。',
+        ]
+  const sampleMorningBodies =
+    lang === 'en'
+      ? [
+          'Crisp morning air felt refreshing.',
+          'Picked just 3 priorities for today.',
+          'Slept well and woke up clear-headed.',
+        ]
+      : [
+          '朝の空気が気持ちよかった。',
+          '予定を3つだけに絞ってスタート。',
+          'よく眠れて頭が軽い。',
+        ]
   const skipOffsets = new Set([3, 7, 12, 16, 20, 29])
   const doubleEntryDays = new Set([5, 11, todayDay])
   const entries: DiaryEntry[] = []
@@ -231,7 +387,7 @@ function buildSampleMonthDiary(year: number, month: number, today: string): Diar
       time: '20:30',
       weekday,
       mood,
-      tags: ['日常'],
+      tags: [lang === 'en' ? 'daily' : '日常'],
       body: sampleBodies[(d - 1) % sampleBodies.length],
       year,
       updatedAt: `${iso}T20:30:00.000Z`,
@@ -245,7 +401,7 @@ function buildSampleMonthDiary(year: number, month: number, today: string): Diar
         time: '08:15',
         weekday,
         mood: d === todayDay ? 4 : mood,
-        tags: ['朝'],
+        tags: [lang === 'en' ? 'morning' : '朝'],
         body: sampleMorningBodies[(d - 1) % sampleMorningBodies.length],
         year,
         updatedAt: `${iso}T08:15:00.000Z`,
@@ -257,6 +413,8 @@ function buildSampleMonthDiary(year: number, month: number, today: string): Diar
 }
 
 export function LandingPage({ onNavigate }: LandingPageProps) {
+  const { lang, t } = useI18n()
+  const isEn = lang === 'en'
   const [isReturning, setIsReturning] = useState<boolean>(
     () =>
       hasLocalUserData() || loadGuestMode() || loadWasConnected() || hasAuthHintCookie(),
@@ -295,59 +453,104 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
   }, [])
 
   const sampleMonthDiary = useMemo(
-    () => buildSampleMonthDiary(dates.year, dates.month, dates.today),
-    [dates.year, dates.month, dates.today],
+    () => buildSampleMonthDiary(dates.year, dates.month, dates.today, lang),
+    [dates.year, dates.month, dates.today, lang],
   )
   const [calViewYear, setCalViewYear] = useState<number>(() => dates.year)
   const [calViewMonth, setCalViewMonth] = useState<number>(() => dates.month - 1)
   const [calSelectedDate, setCalSelectedDate] = useState<string | null>(null)
 
-  const faqItems = useMemo(() => buildFaqItems(dates.year), [dates.year])
+  const faqItems = useMemo(() => buildFaqItems(dates.year, lang), [dates.year, lang])
+  const aiScenarios = isEn ? AI_SCENARIOS_EN : AI_SCENARIOS_JA
 
   // Real mobile preview state inside the hero smartphone frame
   const phoneRef = useRef<HTMLDivElement | null>(null)
   const [phoneTab, setPhoneTab] = useState<TabId>('home')
   const [sheetTab, setSheetTab] = useState<'diary' | 'todo'>('diary')
-  const [availableTags, setAvailableTags] = useState<string[]>(DEFAULT_DEMO_TAGS)
+  const [availableTags, setAvailableTags] = useState<string[]>(() =>
+    lang === 'en' ? DEFAULT_DEMO_TAGS_EN : DEFAULT_DEMO_TAGS_JA,
+  )
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
 
-  const [demoDiaryRows, setDemoDiaryRows] = useState<DemoDiaryRow[]>(() => [
-    {
-      id: 'd-2',
-      datetime: `${dates.today} 10:06`,
-      text: '朝のコーヒーがおいしい。今日もいいペースで始められそう。',
-      tags: ['日常'],
-      mood: 4,
-    },
-    {
-      id: 'd-1',
-      datetime: `${dates.yesterday} 21:15`,
-      text: '自分のスプレッドシートに残る日記、安心感がすごい。',
-      tags: ['学び'],
-      mood: 5,
-    },
-  ])
+  const [demoDiaryRows, setDemoDiaryRows] = useState<DemoDiaryRow[]>(() =>
+    lang === 'en'
+      ? [
+          {
+            id: 'd-2',
+            datetime: `${dates.today} 10:06`,
+            text: 'Morning coffee tasted great. Ready for a calm start today.',
+            tags: ['daily'],
+            mood: 4,
+          },
+          {
+            id: 'd-1',
+            datetime: `${dates.yesterday} 21:15`,
+            text: 'Love having my journal live inside my own Google Sheet.',
+            tags: ['learning'],
+            mood: 5,
+          },
+        ]
+      : [
+          {
+            id: 'd-2',
+            datetime: `${dates.today} 10:06`,
+            text: '朝のコーヒーがおいしい。今日もいいペースで始められそう。',
+            tags: ['日常'],
+            mood: 4,
+          },
+          {
+            id: 'd-1',
+            datetime: `${dates.yesterday} 21:15`,
+            text: '自分のスプレッドシートに残る日記、安心感がすごい。',
+            tags: ['学び'],
+            mood: 5,
+          },
+        ],
+  )
 
-  const [demoTodoRows, setDemoTodoRows] = useState<DemoTodoRow[]>(() => [
-    {
-      id: 't-2',
-      datetime: `${dates.today} 09:30`,
-      text: 'スマホのホーム画面にLogpiaを追加',
-      tags: ['仕事'],
-      completed: false,
-      dueDate: dates.tomorrow,
-      priority: 'high',
-    },
-    {
-      id: 't-1',
-      datetime: `${dates.yesterday} 18:00`,
-      text: '月末にGeminiで今月の振り返りをする',
-      tags: ['日常'],
-      completed: false,
-      dueDate: dates.fourDaysLater,
-      priority: 'medium',
-    },
-  ])
+  const [demoTodoRows, setDemoTodoRows] = useState<DemoTodoRow[]>(() =>
+    lang === 'en'
+      ? [
+          {
+            id: 't-2',
+            datetime: `${dates.today} 09:30`,
+            text: 'Add Logpia to phone Home Screen',
+            tags: ['work'],
+            completed: false,
+            dueDate: dates.tomorrow,
+            priority: 'high',
+          },
+          {
+            id: 't-1',
+            datetime: `${dates.yesterday} 18:00`,
+            text: 'Do a monthly recap with Gemini',
+            tags: ['daily'],
+            completed: false,
+            dueDate: dates.fourDaysLater,
+            priority: 'medium',
+          },
+        ]
+      : [
+          {
+            id: 't-2',
+            datetime: `${dates.today} 09:30`,
+            text: 'スマホのホーム画面にLogpiaを追加',
+            tags: ['仕事'],
+            completed: false,
+            dueDate: dates.tomorrow,
+            priority: 'high',
+          },
+          {
+            id: 't-1',
+            datetime: `${dates.yesterday} 18:00`,
+            text: '月末にGeminiで今月の振り返りをする',
+            tags: ['日常'],
+            completed: false,
+            dueDate: dates.fourDaysLater,
+            priority: 'medium',
+          },
+        ],
+  )
 
   const incompleteTodoCount = useMemo(
     () => demoTodoRows.filter((row) => !row.completed).length,
@@ -412,44 +615,85 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
   }
 
   // Bento card 2 interactive real TodoRow items
-  const [bentoTodos, setBentoTodos] = useState<TodoItem[]>(() => [
-    {
-      id: 'bt-1',
-      type: 'todo',
-      createdAt: `${dates.today} 09:00`,
-      status: '未完了',
-      priority: 'high',
-      dueDate: dates.today,
-      tags: ['買い物'],
-      content: '週末の買い物メモ整理',
-      updatedAt: `${dates.today}T09:00:00.000Z`,
-      syncStatus: 'synced',
-    },
-    {
-      id: 'bt-2',
-      type: 'todo',
-      createdAt: `${dates.yesterday} 18:00`,
-      status: '未完了',
-      priority: 'medium',
-      dueDate: dates.fourDaysLater,
-      tags: ['振り返り'],
-      content: '月末の振り返りをする',
-      updatedAt: `${dates.yesterday}T18:00:00.000Z`,
-      syncStatus: 'synced',
-    },
-    {
-      id: 'bt-3',
-      type: 'todo',
-      createdAt: `${dates.yesterday} 10:00`,
-      status: '完了',
-      priority: 'low',
-      dueDate: null,
-      tags: ['設定'],
-      content: 'ホーム画面にLogpia追加',
-      updatedAt: `${dates.yesterday}T10:00:00.000Z`,
-      syncStatus: 'synced',
-    },
-  ])
+  const [bentoTodos, setBentoTodos] = useState<TodoItem[]>(() =>
+    lang === 'en'
+      ? [
+          {
+            id: 'bt-1',
+            type: 'todo',
+            createdAt: `${dates.today} 09:00`,
+            status: '未完了',
+            priority: 'high',
+            dueDate: dates.today,
+            tags: ['shopping'],
+            content: 'Sort weekend grocery list',
+            updatedAt: `${dates.today}T09:00:00.000Z`,
+            syncStatus: 'synced',
+          },
+          {
+            id: 'bt-2',
+            type: 'todo',
+            createdAt: `${dates.yesterday} 18:00`,
+            status: '未完了',
+            priority: 'medium',
+            dueDate: dates.fourDaysLater,
+            tags: ['review'],
+            content: 'Run monthly journal recap',
+            updatedAt: `${dates.yesterday}T18:00:00.000Z`,
+            syncStatus: 'synced',
+          },
+          {
+            id: 'bt-3',
+            type: 'todo',
+            createdAt: `${dates.yesterday} 10:00`,
+            status: '完了',
+            priority: 'low',
+            dueDate: null,
+            tags: ['setup'],
+            content: 'Add Logpia to Home Screen',
+            updatedAt: `${dates.yesterday}T10:00:00.000Z`,
+            syncStatus: 'synced',
+          },
+        ]
+      : [
+          {
+            id: 'bt-1',
+            type: 'todo',
+            createdAt: `${dates.today} 09:00`,
+            status: '未完了',
+            priority: 'high',
+            dueDate: dates.today,
+            tags: ['買い物'],
+            content: '週末の買い物メモ整理',
+            updatedAt: `${dates.today}T09:00:00.000Z`,
+            syncStatus: 'synced',
+          },
+          {
+            id: 'bt-2',
+            type: 'todo',
+            createdAt: `${dates.yesterday} 18:00`,
+            status: '未完了',
+            priority: 'medium',
+            dueDate: dates.fourDaysLater,
+            tags: ['振り返り'],
+            content: '月末の振り返りをする',
+            updatedAt: `${dates.yesterday}T18:00:00.000Z`,
+            syncStatus: 'synced',
+          },
+          {
+            id: 'bt-3',
+            type: 'todo',
+            createdAt: `${dates.yesterday} 10:00`,
+            status: '完了',
+            priority: 'low',
+            dueDate: null,
+            tags: ['設定'],
+            content: 'ホーム画面にLogpia追加',
+            updatedAt: `${dates.yesterday}T10:00:00.000Z`,
+            syncStatus: 'synced',
+          },
+        ],
+  )
 
   const toggleBentoTodo = (id: string) => {
     setBentoTodos((prev) =>
@@ -464,7 +708,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
   // AI scenario tabs & FAQ accordion (default open: Google Drive permissions Q&A)
   const [activeAiId, setActiveAiId] = useState<string>('monthly')
   const activeScenario =
-    AI_SCENARIOS.find((s) => s.id === activeAiId) ?? AI_SCENARIOS[0]
+    aiScenarios.find((s) => s.id === activeAiId) ?? aiScenarios[0]
   const [openFaqIndex, setOpenFaqIndex] = useState<number>(2)
   const [emptyCalDate, setEmptyCalDate] = useState<string | null>(null)
 
@@ -475,8 +719,20 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     phoneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const primaryCtaLabel = isReturning ? '記録を続ける' : 'Googleで無料スタート'
-  const headerCtaLabel = isReturning ? '日記画面を開く' : '無料で始める'
+  const primaryCtaLabel = isEn
+    ? isReturning
+      ? 'Continue journaling'
+      : 'Start free with Google'
+    : isReturning
+      ? '記録を続ける'
+      : 'Googleで無料スタート'
+  const headerCtaLabel = isEn
+    ? isReturning
+      ? 'Open diary'
+      : 'Start free'
+    : isReturning
+      ? '日記画面を開く'
+      : '無料で始める'
 
   const [phoneClockTime] = useState(() => {
     const now = new Date()
@@ -497,7 +753,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <button
             type="button"
-            aria-label="Logpia トップへ戻る"
+            aria-label={isEn ? 'Back to Logpia top' : 'Logpia トップへ戻る'}
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             className="flex items-center gap-2.5 cursor-pointer py-1"
           >
@@ -507,44 +763,50 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             </span>
           </button>
 
-          <nav aria-label="ページ内ナビゲーション" className="hidden md:flex items-center gap-7 text-sm text-[#555C57]">
+          <nav
+            aria-label={isEn ? 'Page navigation' : 'ページ内ナビゲーション'}
+            className="hidden md:flex items-center gap-7 text-sm text-[#555C57]"
+          >
             <a href="#why-continue" className="hover:text-[#1F2421] transition-colors">
-              続けやすさ
+              {isEn ? 'Why Logpia' : '続けやすさ'}
             </a>
             <a href="#features" className="hover:text-[#1F2421] transition-colors">
-              機能
+              {isEn ? 'Features' : '機能'}
             </a>
             <a href="#security" className="hover:text-[#1F2421] transition-colors">
-              安心設計
+              {isEn ? 'Privacy' : '安心設計'}
             </a>
             <a href="#ai-integration" className="hover:text-[#1F2421] transition-colors">
-              AI連携
+              {isEn ? 'AI Recap' : 'AI連携'}
             </a>
             <a href="#faq" className="hover:text-[#1F2421] transition-colors">
-              よくある質問
+              {isEn ? 'FAQ' : 'よくある質問'}
             </a>
           </nav>
 
-          <button
-            type="button"
-            onClick={handleOpenApp}
-            className="inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white text-sm font-medium transition-colors shadow-sm cursor-pointer"
-          >
-            {headerCtaLabel}
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <LanguageToggle compact />
+            <button
+              type="button"
+              onClick={handleOpenApp}
+              className="inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-xl bg-[#1D6F42] hover:bg-[#165934] text-white text-sm font-medium transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+            >
+              {headerCtaLabel}
+            </button>
+          </div>
         </div>
         <nav
-          aria-label="モバイルページ内ナビゲーション"
+          aria-label={isEn ? 'Mobile navigation' : 'モバイルページ内ナビゲーション'}
           className="md:hidden flex items-center justify-center gap-5 border-t border-[#EAE5DA]/70 px-4 py-2 text-xs font-medium text-[#555C57]"
         >
           <a href="#features" className="hover:text-[#1F2421] transition-colors">
-            機能
+            {isEn ? 'Features' : '機能'}
           </a>
           <a href="#security" className="hover:text-[#1F2421] transition-colors">
-            安心設計
+            {isEn ? 'Privacy' : '安心設計'}
           </a>
           <a href="#faq" className="hover:text-[#1F2421] transition-colors">
-            よくある質問
+            {isEn ? 'FAQ' : 'よくある質問'}
           </a>
         </nav>
       </header>
@@ -557,23 +819,46 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             <div className="lg:col-span-5 lg:pt-8">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FBF3E8] border border-[#ECD9BE] text-[#7A5120] text-xs font-medium mb-6">
                 <FileSpreadsheetIcon className="w-3.5 h-3.5 text-[#D49A5A]" />
-                <span>インストール不要・Googleドライブに自動保存</span>
+                <span>
+                  {isEn
+                    ? 'No install · Auto-saved to Google Drive'
+                    : 'インストール不要・Googleドライブに自動保存'}
+                </span>
               </div>
 
               <h1 className="font-serif-jp text-[28px] sm:text-[35px] lg:text-[33px] xl:text-[38px] font-bold tracking-[-0.02em] text-[#1F2421] leading-[1.35] mb-5">
-                毎日の日記を、あなたの
-                <br className="hidden sm:inline" />{' '}
-                <span className="whitespace-nowrap">
-                  <span className="text-[#1D6F42] lp-amber-marker">Googleスプレッドシート</span>へ。
-                </span>
+                {isEn ? (
+                  <>
+                    Your daily journal, saved straight to{' '}
+                    <span className="text-[#1D6F42] lp-amber-marker">Google Sheets</span>.
+                  </>
+                ) : (
+                  <>
+                    毎日の日記を、あなたの
+                    <br className="hidden sm:inline" />{' '}
+                    <span className="whitespace-nowrap">
+                      <span className="text-[#1D6F42] lp-amber-marker">Googleスプレッドシート</span>へ。
+                    </span>
+                  </>
+                )}
               </h1>
 
               <p className="text-base sm:text-[17px] text-[#555C57] leading-relaxed mb-7">
-                思いついた1行日記も、今日のToDoも。開発者のサーバーには保存せず、ブラウザからそのまま
-                <strong className="font-semibold text-[#1F2421]">
-                  あなた自身のGoogleドライブ
-                </strong>
-                に自動でたまる安心の日記帳です。
+                {isEn ? (
+                  <>
+                    Capture 1-line notes and ToDos the moment they come to mind. Nothing is stored
+                    on our servers — everything saves directly to{' '}
+                    <strong className="font-semibold text-[#1F2421]">your own Google Drive</strong>.
+                  </>
+                ) : (
+                  <>
+                    思いついた1行日記も、今日のToDoも。開発者のサーバーには保存せず、ブラウザからそのまま
+                    <strong className="font-semibold text-[#1F2421]">
+                      あなた自身のGoogleドライブ
+                    </strong>
+                    に自動でたまる安心の日記帳です。
+                  </>
+                )}
               </p>
 
               <div className="flex flex-col sm:flex-row gap-3 mb-3">
@@ -594,29 +879,38 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   onClick={scrollToPhoneDemo}
                   className="inline-flex min-h-[48px] items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-white hover:bg-[#F2EFE9] text-[#1F2421] border border-[#DDD7C9] font-medium text-sm sm:text-[15px] whitespace-nowrap transition-colors cursor-pointer"
                 >
-                  <span>画面を試す</span>
+                  <span>{isEn ? 'Try live demo' : '画面を試す'}</span>
                   <span aria-hidden="true" className="lg:hidden">↓</span>
                   <span aria-hidden="true" className="hidden lg:inline">→</span>
                 </button>
               </div>
 
               <p className="text-xs text-[#555C57] mb-5 leading-relaxed">
-                ※Logpiaが作った日記ファイルだけを使います。写真や他の書類は一切見えません。
+                {isEn
+                  ? 'Logpia only accesses the journal files it creates. Your photos and other files stay private. '
+                  : '※Logpiaが作った日記ファイルだけを使います。写真や他の書類は一切見えません。'}
                 <a
                   href="#security"
                   className="inline-block whitespace-nowrap text-[#1D6F42] font-medium underline underline-offset-2 hover:opacity-80 ml-0.5"
                 >
-                  安全性の仕組みを見る
+                  {isEn ? 'See how privacy works' : '安全性の仕組みを見る'}
                 </a>
               </p>
 
               {/* 3つの小チェック（重複を整理） */}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-[#555C57]">
-                {[
-                  'スマホ・PCからすぐ書ける',
-                  '現在は基本機能すべて無料',
-                  'やめても記録は手元に残る',
-                ].map((item) => (
+                {(isEn
+                  ? [
+                      'Write from phone or desktop',
+                      'Core features currently free',
+                      'Your entries stay with you',
+                    ]
+                  : [
+                      'スマホ・PCからすぐ書ける',
+                      '現在は基本機能すべて無料',
+                      'やめても記録は手元に残る',
+                    ]
+                ).map((item) => (
                   <div key={item} className="flex items-center gap-1.5">
                     <CheckIcon className="w-4 h-4 text-[#1D6F42] shrink-0" />
                     <span>{item}</span>
@@ -647,7 +941,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <BrandMark size={24} />
                     <div className="flex items-center gap-1.5 text-[11px] text-[#5D645E]">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#D49A5A]" />
-                      <span>お試し動作</span>
+                      <span>{isEn ? 'Live demo' : 'お試し動作'}</span>
                     </div>
                   </div>
 
@@ -668,14 +962,14 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                           <div className="pt-1 space-y-2">
                             <div className="flex items-center justify-between px-1">
                               <span className="text-[11px] font-semibold text-[#78756E]">
-                                今日のログ
+                                {t.home.todaysLog}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => setPhoneTab('diary')}
                                 className="text-[11px] text-[#5B7B6F] hover:underline cursor-pointer"
                               >
-                                一覧 →
+                                {isEn ? 'All →' : '一覧 →'}
                               </button>
                             </div>
                             <div className="paper-card px-3.5 py-2.5">
@@ -691,7 +985,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                                       size={13}
                                       active
                                     />
-                                    <span>{getMoodLabel(demoDiaryRows[0].mood)}</span>
+                                    <span>{t.moods[demoDiaryRows[0].mood]}</span>
                                   </>
                                 )}
                               </div>
@@ -708,14 +1002,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between px-1">
                           <span className="text-xs font-semibold text-[#232220]">
-                            日記（{demoDiaryRows.length}件）
+                            {isEn
+                              ? `Diary (${demoDiaryRows.length})`
+                              : `日記（${demoDiaryRows.length}件）`}
                           </span>
                           <button
                             type="button"
                             onClick={() => setPhoneTab('home')}
                             className="text-[11px] text-[#5B7B6F] font-medium cursor-pointer"
                           >
-                            + 書く
+                            {isEn ? '+ Write' : '+ 書く'}
                           </button>
                         </div>
                         {demoDiaryRows.map((row) => (
@@ -731,7 +1027,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                                 <>
                                   <span>・</span>
                                   <MoodIcon level={row.mood} size={13} active />
-                                  <span>{getMoodLabel(row.mood)}</span>
+                                  <span>{t.moods[row.mood]}</span>
                                 </>
                               )}
                             </div>
@@ -759,14 +1055,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between px-1">
                           <span className="text-xs font-semibold text-[#232220]">
-                            ToDo（未完了 {incompleteTodoCount}件）
+                            {isEn
+                              ? `ToDo (${incompleteTodoCount} open)`
+                              : `ToDo（未完了 ${incompleteTodoCount}件）`}
                           </span>
                           <button
                             type="button"
                             onClick={() => setPhoneTab('home')}
                             className="text-[11px] text-[#5B7B6F] font-medium cursor-pointer"
                           >
-                            + 追加
+                            {isEn ? '+ Add' : '+ 追加'}
                           </button>
                         </div>
                         {demoTodoRows.map((row) => (
@@ -793,11 +1091,14 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                               </p>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#5D645E]">
                                 {row.dueDate && (
-                                  <span>期限 {formatShortDate(row.dueDate)}</span>
+                                  <span>
+                                    {isEn ? 'Due' : '期限'} {formatShortDate(row.dueDate)}
+                                  </span>
                                 )}
                                 {row.priority && (
                                   <span className="rounded bg-[#F3F1EB] px-1.5 py-0.5 text-[#555C57]">
-                                    優先度：{PRIORITY_LABEL[row.priority]}
+                                    {isEn ? 'Priority: ' : '優先度：'}
+                                    {t.priorities[row.priority]}
                                   </span>
                                 )}
                               </div>
@@ -814,10 +1115,12 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                         </div>
                         <div className="space-y-1">
                           <p className="text-xs font-semibold text-[#232220]">
-                            Googleドライブ連携
+                            {t.settings.googleCardTitle}
                           </p>
                           <p className="text-[11px] leading-relaxed text-[#78756E]">
-                            実際のアプリ画面でGoogleアカウントと連携すると、あなた専用のシートに自動保存されます。
+                            {isEn
+                              ? 'Connect your Google account in the real app to auto-save to your own spreadsheets.'
+                              : '実際のアプリ画面でGoogleアカウントと連携すると、あなた専用のシートに自動保存されます。'}
                           </p>
                         </div>
                         <button
@@ -825,7 +1128,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                           onClick={handleOpenApp}
                           className="w-full rounded-xl bg-[#1D6F42] py-2 text-xs font-medium text-white hover:bg-[#165934] transition-colors cursor-pointer"
                         >
-                          Logpiaを開く
+                          {isEn ? 'Open Logpia' : 'Logpiaを開く'}
                         </button>
                       </div>
                     )}
@@ -841,7 +1144,9 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 </div>
               </div>
               <p className="text-center text-[11px] text-[#5D645E] leading-snug">
-                ※この画面はブラウザ上のお試し動作です（送信されません）
+                {isEn
+                  ? 'Interactive browser demo — nothing is sent anywhere.'
+                  : '※この画面はブラウザ上のお試し動作です（送信されません）'}
               </p>
               </div>
 
@@ -853,18 +1158,24 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     aria-live="polite"
                     className="mb-2 rounded-lg border border-[#ECD9BE] bg-[#FBF3E8] px-2.5 py-1.5 text-[11px] font-medium text-[#7A5120]"
                   >
-                    シートに1行追加しました！
+                    {isEn ? 'Added 1 row to the sheet!' : 'シートに1行追加しました！'}
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-[#1F2421] min-w-0">
                     <FileSpreadsheetIcon className="w-4 h-4 text-[#1D6F42] shrink-0" />
-                    <span className="whitespace-nowrap">{sheetTab === 'diary' ? `Logpia ${dates.year}` : 'Logpia ToDo'}</span>
+                    <span className="whitespace-nowrap">
+                      {sheetTab === 'diary' ? `Logpia ${dates.year}` : 'Logpia ToDo'}
+                    </span>
                     <span className="text-[10px] text-[#5D645E] font-normal truncate hidden sm:inline">
-                      （入力すると即反映）
+                      {isEn ? '(updates live)' : '（入力すると即反映）'}
                     </span>
                   </div>
-                  <div role="tablist" aria-label="プレビューシート切替" className="flex items-center gap-1 text-[11px] shrink-0">
+                  <div
+                    role="tablist"
+                    aria-label={isEn ? 'Preview sheet tab' : 'プレビューシート切替'}
+                    className="flex items-center gap-1 text-[11px] shrink-0"
+                  >
                     <button
                       type="button"
                       role="tab"
@@ -876,7 +1187,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                           : 'border-transparent text-[#5D645E] hover:text-[#1F2421]'
                       }`}
                     >
-                      日記
+                      {isEn ? 'Diary' : '日記'}
                     </button>
                     <button
                       type="button"
@@ -899,10 +1210,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <table className="w-full table-fixed text-left border-collapse text-[11px]">
                       <thead>
                         <tr className="bg-[#F2EFE9] text-[#555C57] border-b border-[#E6E2D8]">
-                          <th className="w-[74px] py-1.5 px-2 font-medium whitespace-nowrap">日時</th>
-                          <th className="py-1.5 px-2 font-medium">本文</th>
-                          <th className="w-[46px] py-1.5 px-2 font-medium whitespace-nowrap">タグ</th>
-                          <th className="w-[38px] py-1.5 px-2 text-center font-medium whitespace-nowrap">気分</th>
+                          <th className="w-[74px] py-1.5 px-2 font-medium whitespace-nowrap">
+                            {isEn ? 'DateTime' : '日時'}
+                          </th>
+                          <th className="py-1.5 px-2 font-medium">{isEn ? 'Body' : '本文'}</th>
+                          <th className="w-[52px] py-1.5 px-2 font-medium whitespace-nowrap">
+                            {isEn ? 'Tags' : 'タグ'}
+                          </th>
+                          <th className="w-[42px] py-1.5 px-2 text-center font-medium whitespace-nowrap">
+                            {isEn ? 'Mood' : '気分'}
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F0ECE2]">
@@ -931,10 +1248,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <table className="w-full table-fixed text-left border-collapse text-[11px]">
                       <thead>
                         <tr className="bg-[#F2EFE9] text-[#555C57] border-b border-[#E6E2D8]">
-                          <th className="w-[54px] py-1.5 px-2 font-medium whitespace-nowrap">期限</th>
-                          <th className="py-1.5 px-2 font-medium">本文</th>
-                          <th className="w-[48px] py-1.5 px-2 font-medium whitespace-nowrap">タグ</th>
-                          <th className="w-[50px] py-1.5 px-2 text-center font-medium whitespace-nowrap">状態</th>
+                          <th className="w-[54px] py-1.5 px-2 font-medium whitespace-nowrap">
+                            {isEn ? 'Due' : '期限'}
+                          </th>
+                          <th className="py-1.5 px-2 font-medium">{isEn ? 'Body' : '本文'}</th>
+                          <th className="w-[52px] py-1.5 px-2 font-medium whitespace-nowrap">
+                            {isEn ? 'Tags' : 'タグ'}
+                          </th>
+                          <th className="w-[50px] py-1.5 px-2 text-center font-medium whitespace-nowrap">
+                            {isEn ? 'Status' : '状態'}
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F0ECE2]">
@@ -960,7 +1283,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                                     : 'bg-[#EAF4EE] text-[#1D6F42]'
                                 }`}
                               >
-                                {row.completed ? '完了' : '未完了'}
+                                {row.completed
+                                  ? isEn
+                                    ? 'Done'
+                                    : '完了'
+                                  : isEn
+                                    ? 'Open'
+                                    : '未完了'}
                               </span>
                             </td>
                           </tr>
@@ -987,36 +1316,69 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 WHY LOGPIA
               </p>
               <h2 className="font-serif-jp text-[26px] sm:text-[34px] lg:text-[38px] font-bold text-[#1F2421] tracking-[-0.02em] mb-4 leading-[1.35]">
-                日記が続かなかった人こそ、
-                <br className="sm:hidden" />
-                使ってみてほしい。
+                {isEn ? (
+                  <>
+                    Built for people who struggled
+                    <br className="sm:hidden" /> to stick with a journal.
+                  </>
+                ) : (
+                  <>
+                    日記が続かなかった人こそ、
+                    <br className="sm:hidden" />
+                    使ってみてほしい。
+                  </>
+                )}
               </h2>
               <p className="text-sm sm:text-base text-[#525853] leading-relaxed max-w-2xl">
-                「きれいに書かなきゃ」「毎日埋めなきゃ」と思うほど、日記は重たくなります。Logpia は、三日坊主になりやすいハードルを最初から全部なくしました。
+                {isEn
+                  ? 'The pressure to write long entries every single night makes journaling feel heavy. Logpia removes the friction from day one.'
+                  : '「きれいに書かなきゃ」「毎日埋めなきゃ」と思うほど、日記は重たくなります。Logpia は、三日坊主になりやすいハードルを最初から全部なくしました。'}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8 lg:gap-12">
-              {[
-                {
-                  num: '01',
-                  problem: '「夜にまとめて長文で振り返るのが大変」',
-                  title: 'その場で1行。思いついた瞬間に記録',
-                  desc: '1日の終わりに思い出して書く必要はありません。気づいたことや感じたことを、その場で1行サッと残すだけで、あとから見返すと立派な日記になります。',
-                },
-                {
-                  num: '02',
-                  problem: '「毎日書けないと意味がない気がする」',
-                  title: '少しずつログが積み重なるのを楽しむ',
-                  desc: '毎日埋めなくても大丈夫。書きたい日だけでも、ひと言だけでも、残したぶんだけ自分の足あとが少しずつ積み重なっていくのを楽しめます。',
-                },
-                {
-                  num: '03',
-                  problem: '「専用アプリだと、いつか消えるのが不安」',
-                  title: '自分のGoogleドライブにずっと残る',
-                  desc: '書いた記録は最初からあなたのGoogleスプレッドシートへ。サービス終了や乗り換えに怯えず、安心して日々の言葉を残せます。',
-                },
-              ].map((item) => (
+              {(isEn
+                ? [
+                    {
+                      num: '01',
+                      problem: '“Writing long recaps at night feels exhausting”',
+                      title: 'One quick line, right when it happens',
+                      desc: 'No need to remember your whole day at bedtime. Jot down a quick thought in the moment — it adds up to a meaningful diary later.',
+                    },
+                    {
+                      num: '02',
+                      problem: '“Skipping a day makes it feel pointless”',
+                      title: 'Enjoy watching your log grow slowly',
+                      desc: 'You never have to fill every box. Write only on the days you feel like it and enjoy watching your own footsteps stack up over time.',
+                    },
+                    {
+                      num: '03',
+                      problem: '“What if a journal app shuts down someday?”',
+                      title: 'Stored forever in your Google Drive',
+                      desc: 'Every entry goes straight into your own Google Sheets from the start — no lock-in and no worry about losing years of writing.',
+                    },
+                  ]
+                : [
+                    {
+                      num: '01',
+                      problem: '「夜にまとめて長文で振り返るのが大変」',
+                      title: 'その場で1行。思いついた瞬間に記録',
+                      desc: '1日の終わりに思い出して書く必要はありません。気づいたことや感じたことを、その場で1行サッと残すだけで、あとから見返すと立派な日記になります。',
+                    },
+                    {
+                      num: '02',
+                      problem: '「毎日書けないと意味がない気がする」',
+                      title: '少しずつログが積み重なるのを楽しむ',
+                      desc: '毎日埋めなくても大丈夫。書きたい日だけでも、ひと言だけでも、残したぶんだけ自分の足あとが少しずつ積み重なっていくのを楽しめます。',
+                    },
+                    {
+                      num: '03',
+                      problem: '「専用アプリだと、いつか消えるのが不安」',
+                      title: '自分のGoogleドライブにずっと残る',
+                      desc: '書いた記録は最初からあなたのGoogleスプレッドシートへ。サービス終了や乗り換えに怯えず、安心して日々の言葉を残せます。',
+                    },
+                  ]
+              ).map((item) => (
                 <article
                   key={item.title}
                   className="pt-6 border-t-2 border-[#1F2421]/15 flex flex-col"
@@ -1052,10 +1414,14 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 FEATURES
               </p>
               <h2 className="font-serif-jp text-[26px] sm:text-[34px] lg:text-[38px] font-bold text-[#1F2421] tracking-[-0.02em] mb-3 leading-[1.35]">
-                毎日つづく、シンプルで安心な日記帳。
+                {isEn
+                  ? 'Simple enough for daily use. Safe enough to keep forever.'
+                  : '毎日つづく、シンプルで安心な日記帳。'}
               </h2>
               <p className="text-sm sm:text-base text-[#525853] leading-relaxed">
-                開いてすぐ書ける手軽さと、自分のGoogleドライブに保存される安心感をひとつに。
+                {isEn
+                  ? 'Instant note-taking meets the peace of mind of owning your data in Google Drive.'
+                  : '開いてすぐ書ける手軽さと、自分のGoogleドライブに保存される安心感をひとつに。'}
               </p>
             </div>
 
@@ -1065,13 +1431,15 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
                     <CalendarIcon className="w-3.5 h-3.5" />
-                    <span>カレンダー＆気分ログ</span>
+                    <span>{isEn ? 'Calendar & mood' : 'カレンダー＆気分ログ'}</span>
                   </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
-                    カレンダー＆天気の気分ログ
+                    {isEn ? 'Calendar & weather mood log' : 'カレンダー＆天気の気分ログ'}
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed max-w-xl">
-                    毎日の気分を5段階の天気アイコンで記録。月の記入率や気分のリズムがカレンダーでひと目でわかります。
+                    {isEn
+                      ? 'Optionally tag your day with 5 weather moods and see your writing rhythm across the month at a glance.'
+                      : '毎日の気分を5段階の天気アイコンで記録。月の記入率や気分のリズムがカレンダーでひと目でわかります。'}
                   </p>
                 </div>
 
@@ -1101,13 +1469,17 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       role="status"
                       className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECD9BE] bg-[#FBF3E8] px-3 py-2 text-xs text-[#7A5120]"
                     >
-                      <span>{emptyCalDate} はまだ記録がありません。</span>
+                      <span>
+                        {isEn
+                          ? `No entries on ${emptyCalDate} yet.`
+                          : `${emptyCalDate} はまだ記録がありません。`}
+                      </span>
                       <button
                         type="button"
                         onClick={handleOpenGuest}
                         className="font-semibold text-[#1D6F42] hover:underline cursor-pointer"
                       >
-                        お試し画面で書く →
+                        {isEn ? 'Write in guest mode →' : 'お試し画面で書く →'}
                       </button>
                     </div>
                   )}
@@ -1119,19 +1491,21 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
                     <CheckCircle2Icon className="w-3.5 h-3.5" />
-                    <span>1タップ切替</span>
+                    <span>{isEn ? '1-tap switch' : '1タップ切替'}</span>
                   </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
-                    日記もToDoも1タップ切替
+                    {isEn ? 'Diary & ToDo in one place' : '日記もToDoも1タップ切替'}
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed">
-                    思いついたメモを日記にも、期限・優先度つきのToDoにも。後から変換もできます。
+                    {isEn
+                      ? 'Capture thoughts as journal entries or tasks with due dates and priorities — and convert anytime.'
+                      : '思いついたメモを日記にも、期限・優先度つきのToDoにも。後から変換もできます。'}
                   </p>
                 </div>
 
                 <div className="bg-[#FAF9F5] rounded-2xl border border-[#EAE5DA] p-3 space-y-2">
                   <div className="text-[11px] text-[#5D645E] px-1">
-                    クリックして完了を試せます
+                    {isEn ? 'Click a task to check it off' : 'クリックして完了を試せます'}
                   </div>
                   {bentoTodos.map((todo) => (
                     <TodoRow
@@ -1154,31 +1528,35 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-white text-xs font-semibold mb-4">
                     <ShieldCheckIcon className="w-3.5 h-3.5" />
-                    <span>自分のGoogleドライブ保存</span>
+                    <span>{isEn ? 'Saved in your Drive' : '自分のGoogleドライブ保存'}</span>
                   </div>
                   <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight mb-2.5">
-                    保存先は、あなたのGoogleドライブ
+                    {isEn
+                      ? 'Stored directly in your Google Drive'
+                      : '保存先は、あなたのGoogleドライブ'}
                   </h3>
                   <p className="text-sm text-[#E4F2EA] leading-relaxed">
-                    開発者のサーバーに日記は保存しません。自分のシートだから、Excel出力もグラフ作成も、サービス終了を気にせずずっと自由です。
+                    {isEn
+                      ? 'No journal data sits on our servers. Because it’s your own Google Sheet, you can chart, export to Excel, and keep everything forever.'
+                      : '開発者のサーバーに日記は保存しません。自分のシートだから、Excel出力もグラフ作成も、サービス終了を気にせずずっと自由です。'}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5">
                     <div className="text-sm font-bold text-white mb-0.5">
-                      むずかしい設定はいりません
+                      {isEn ? 'Zero manual setup' : 'むずかしい設定はいりません'}
                     </div>
                     <div className="text-xs text-[#D8EDE1]">
-                      最初のボタン1回で自動準備
+                      {isEn ? 'Auto-created on first sign-in' : '最初のボタン1回で自動準備'}
                     </div>
                   </div>
                   <div className="rounded-xl bg-white/12 border border-white/20 px-4 py-3.5">
                     <div className="text-sm font-bold text-white mb-0.5">
-                      他のファイルは一切見ません
+                      {isEn ? 'Other files stay private' : '他のファイルは一切見ません'}
                     </div>
                     <div className="text-xs text-[#D8EDE1]">
-                      Logpia専用ファイルだけを使用
+                      {isEn ? 'Only Logpia’s own sheets' : 'Logpia専用ファイルだけを使用'}
                     </div>
                   </div>
                 </div>
@@ -1189,13 +1567,17 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
                     <FolderOpenIcon className="w-3.5 h-3.5" />
-                    <span>自動でスッキリ整理</span>
+                    <span>{isEn ? 'Auto-organized' : '自動でスッキリ整理'}</span>
                   </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
-                    日記は年別、ToDoは専用ファイルで自動整理
+                    {isEn
+                      ? 'Yearly Diary files & a shared ToDo sheet'
+                      : '日記は年別、ToDoは専用ファイルで自動整理'}
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed">
-                    マイドライブの「Logpia」フォルダに、日記は「Logpia {dates.year}」の年別ファイル、ToDoは全期間共通の「Logpia ToDo」へ自動整理されます。
+                    {isEn
+                      ? `Inside your Drive’s Logpia folder, diary entries sort automatically into Logpia ${dates.year} while ToDos live together in Logpia ToDo.`
+                      : `マイドライブの「Logpia」フォルダに、日記は「Logpia ${dates.year}」の年別ファイル、ToDoは全期間共通の「Logpia ToDo」へ自動整理されます。`}
                   </p>
                 </div>
 
@@ -1203,7 +1585,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#555C57] mb-3">
                     <span className="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-[#EAE5DA]">
                       <FolderOpenIcon className="w-3.5 h-3.5 text-[#5D645E]" />
-                      マイドライブ
+                      {isEn ? 'My Drive' : 'マイドライブ'}
                     </span>
                     <ChevronRightIcon className="w-3.5 h-3.5 text-[#7A7770]" />
                     <span className="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-[#EAE5DA]">
@@ -1216,14 +1598,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-semibold">
                         <FileSpreadsheetIcon className="w-3.5 h-3.5" />
-                        Logpia {dates.year}（日記）
+                        {isEn ? `Logpia ${dates.year} (Diary)` : `Logpia ${dates.year}（日記）`}
                       </span>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F2EFE9] border border-[#E6E2D8] text-[#555C57] text-xs font-medium">
                         <FileSpreadsheetIcon className="w-3.5 h-3.5" />
                         Logpia ToDo
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#5D645E]">年またぎも安心</span>
+                    <span className="text-[11px] text-[#5D645E]">
+                      {isEn ? 'Ready for next year' : '年またぎも安心'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1233,13 +1617,17 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
                     <RefreshCwIcon className="w-3.5 h-3.5" />
-                    <span>マルチデバイス同期</span>
+                    <span>{isEn ? 'Cross-device sync' : 'マルチデバイス同期'}</span>
                   </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
-                    PC・iPhone・Androidで自動同期
+                    {isEn
+                      ? 'Synced across desktop, iPhone & Android'
+                      : 'PC・iPhone・Androidで自動同期'}
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed">
-                    ストアからのダウンロード不要で、ホーム画面に追加すればアプリ感覚で1タップ起動できます。外出先はスマホ、振り返りはPCでシームレスに使えます。
+                    {isEn
+                      ? 'No app store download needed — add it to your Home Screen for 1-tap launch. Capture on the go and review comfortably on desktop.'
+                      : 'ストアからのダウンロード不要で、ホーム画面に追加すればアプリ感覚で1タップ起動できます。外出先はスマホ、振り返りはPCでシームレスに使えます。'}
                   </p>
                 </div>
 
@@ -1249,14 +1637,14 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       <LaptopIcon className="w-6 h-6 text-[#1F2421]" />
                     </div>
                     <span className="text-[11px] text-[#555C57] font-medium">
-                      PCブラウザ
+                      {isEn ? 'Desktop' : 'PCブラウザ'}
                     </span>
                   </div>
 
                   <div className="flex flex-col items-center gap-1.5">
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-[11px] font-semibold">
                       <RefreshCwIcon className="w-3.5 h-3.5" />
-                      <span>同期済み</span>
+                      <span>{t.header.synced}</span>
                     </div>
                     <div className="w-20 h-px bg-[#CFE0D5]" />
                   </div>
@@ -1266,9 +1654,9 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       <SmartphoneIcon className="w-6 h-6 text-[#1F2421]" />
                     </div>
                     <span className="text-[11px] text-[#555C57] font-medium text-center leading-tight">
-                      スマホのホーム画面に追加OK
+                      {isEn ? 'Home Screen ready' : 'スマホのホーム画面に追加OK'}
                       <span className="block text-[10px] font-normal text-[#5D645E]">
-                        ダウンロード不要で1タップ起動
+                        {isEn ? '1-tap launch, no install' : 'ダウンロード不要で1タップ起動'}
                       </span>
                     </span>
                   </div>
@@ -1281,35 +1669,39 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium">
                       <SearchIcon className="w-3.5 h-3.5" />
-                      <span>かんたん絞り込み</span>
+                      <span>{isEn ? 'Quick filters' : 'かんたん絞り込み'}</span>
                     </div>
                     <span className="text-[10px] text-[#5D645E] bg-[#F2EFE9] px-2 py-0.5 rounded-full">
-                      表示イメージ
+                      {isEn ? 'Preview' : '表示イメージ'}
                     </span>
                   </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
-                    タグ検索＆フィルタですぐ見つかる
+                    {isEn
+                      ? 'Find past notes in seconds'
+                      : 'タグ検索＆フィルタですぐ見つかる'}
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed mb-4">
-                    本文キーワード・タグ・気分アイコンで瞬時に絞り込み。書きたいときに迷わず開ける軽快な動作です。
+                    {isEn
+                      ? 'Filter instantly by keyword, tag, or mood icon. Fast and lightweight whenever you want to look back.'
+                      : '本文キーワード・タグ・気分アイコンで瞬時に絞り込み。書きたいときに迷わず開ける軽快な動作です。'}
                   </p>
                 </div>
 
                 <div className="bg-[#FAF9F5] rounded-xl border border-[#EAE5DA] p-3 space-y-2.5" aria-hidden="true">
                   <div className="bg-white rounded-lg border border-[#E6E2D8] px-3 py-1.5 flex items-center gap-2 text-xs text-[#5D645E]">
                     <SearchIcon className="w-3.5 h-3.5 text-[#5D645E]" />
-                    <span>本文・タグで検索…</span>
+                    <span>{t.diary.searchPlaceholder}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="px-2.5 py-1 rounded-full bg-[#EAF4EE] border border-[#CFE0D5] text-[#1D6F42] text-xs font-medium">
-                      #仕事
+                      #{isEn ? 'work' : '仕事'}
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-white border border-[#E6E2D8] text-[#555C57] text-xs">
-                      #学び
+                      #{isEn ? 'learning' : '学び'}
                     </span>
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E6E2D8] text-[#1F2421] text-xs font-medium">
                       <MoodIcon level={4} size={14} active />
-                      よい
+                      {t.moods[4]}
                     </span>
                   </div>
                 </div>
@@ -1350,16 +1742,29 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.16em] text-[#EBC28B] mb-4">
                 <span className="w-7 h-px bg-[#D49A5A]" aria-hidden="true" />
                 <SparklesIcon className="w-3.5 h-3.5 text-[#D49A5A]" />
-                <span>おまけの楽しみ方（使いたい方だけ）</span>
+                <span>
+                  {isEn ? 'Optional bonus workflow' : 'おまけの楽しみ方（使いたい方だけ）'}
+                </span>
               </div>
               <h2 className="font-serif-jp text-[28px] sm:text-[38px] lg:text-[44px] font-bold tracking-[-0.025em] text-white leading-[1.3] mb-5">
-                慣れてきたら、
-                <span className="text-[#EBC28B]">AIに振り返り</span>を
-                <br className="hidden sm:inline" />
-                手伝ってもらうことも。
+                {isEn ? (
+                  <>
+                    Whenever you’re ready, let{' '}
+                    <span className="text-[#EBC28B]">AI help you reflect</span>.
+                  </>
+                ) : (
+                  <>
+                    慣れてきたら、
+                    <span className="text-[#EBC28B]">AIに振り返り</span>を
+                    <br className="hidden sm:inline" />
+                    手伝ってもらうことも。
+                  </>
+                )}
               </h2>
               <p className="text-sm sm:text-base text-[#CBD7D0] leading-[1.85] max-w-2xl">
-                もちろん、普通に日記を書くだけでも十分です。もし使いたくなったら、普段のAIにシートを読み込むだけで「今月のよかったこと」などをまとめてもらえます。
+                {isEn
+                  ? 'Logpia works great purely as a quiet diary. If you ever want a recap, just select your sheet in your favorite AI chat to summarize highlights from the month.'
+                  : 'もちろん、普通に日記を書くだけでも十分です。もし使いたくなったら、普段のAIにシートを読み込むだけで「今月のよかったこと」などをまとめてもらえます。'}
               </p>
             </div>
 
@@ -1391,10 +1796,12 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <span className="font-serif-brand text-lg font-semibold text-[#EBC28B] leading-none">
                       01
                     </span>
-                    <span className="text-sm font-semibold text-white">Logpiaで日記を記録</span>
+                    <span className="text-sm font-semibold text-white">
+                      {isEn ? 'Write in Logpia' : 'Logpiaで日記を記録'}
+                    </span>
                   </div>
                   <span className="text-[11px] text-[#AEBFB5] mt-1">
-                    スマホ・PCからそのまま入力
+                    {isEn ? 'Type from phone or desktop' : 'スマホ・PCからそのまま入力'}
                   </span>
                 </div>
 
@@ -1404,7 +1811,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   className="flex md:flex-col items-center justify-center gap-1.5 py-1 md:py-0 md:px-2 shrink-0"
                 >
                   <span className="text-[10px] font-medium tracking-wider text-[#EBC28B]">
-                    自動保存
+                    {isEn ? 'Auto-save' : '自動保存'}
                   </span>
                   <div className="hidden md:flex items-center w-12">
                     <span className="flex-1 h-px border-t border-dashed border-[#D49A5A]/70" />
@@ -1460,11 +1867,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       02
                     </span>
                     <span className="text-sm font-semibold text-white">
-                      Googleドライブに自動保存
+                      {isEn ? 'Auto-saved to Drive' : 'Googleドライブに自動保存'}
                     </span>
                   </div>
                   <span className="text-[11px] text-[#AEBFB5] mt-1">
-                    自分のドライブに整って保存
+                    {isEn ? 'Cleanly organized in your Sheets' : '自分のドライブに整って保存'}
                   </span>
                 </div>
 
@@ -1474,7 +1881,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   className="flex md:flex-col items-center justify-center gap-1.5 py-1 md:py-0 md:px-2 shrink-0"
                 >
                   <span className="text-[10px] font-medium tracking-wider text-[#EBC28B]">
-                    読み込む
+                    {isEn ? 'Load' : '読み込む'}
                   </span>
                   <div className="hidden md:flex items-center w-12">
                     <span className="flex-1 h-px border-t border-dashed border-[#D49A5A]/70" />
@@ -1504,7 +1911,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                         <SparklesIcon className="w-3 h-3 text-[#C48540]" />
                       </span>
                       <span className="px-1.5 py-0.5 rounded bg-[#EAF4EE] border border-[#CFE0D5] text-[8px] font-semibold text-[#1D6F42] leading-none">
-                        シート参照
+                        {isEn ? 'Sheet ref' : 'シート参照'}
                       </span>
                     </div>
                     <div className="space-y-1.5">
@@ -1517,22 +1924,26 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     <span className="font-serif-brand text-lg font-semibold text-[#EBC28B] leading-none">
                       03
                     </span>
-                    <span className="text-sm font-semibold text-white">AIからシートを選ぶだけ</span>
+                    <span className="text-sm font-semibold text-white">
+                      {isEn ? 'Pick the sheet in AI' : 'AIからシートを選ぶだけ'}
+                    </span>
                   </div>
                   <span className="text-[11px] text-[#AEBFB5] mt-1">
-                    Gemini・Claude等で振り返り
+                    {isEn ? 'Reflect with Gemini, Claude & more' : 'Gemini・Claude等で振り返り'}
                   </span>
                 </div>
               </div>
               <p className="text-xs text-[#AEBFB5] mt-5">
-                ※ドライブ連携がないプランでも、アプリ内の「AI用にコピー」ボタンでそのまま貼り付けできます
+                {isEn
+                  ? 'You can also use the in-app "Copy for AI" button anytime to paste entries manually.'
+                  : '※ドライブ連携がないプランでも、アプリ内の「AI用にコピー」ボタンでそのまま貼り付けできます'}
               </p>
             </div>
 
             {/* 対応AIバッジ */}
             <div className="flex flex-wrap items-center gap-2.5 mb-10">
               <span className="text-[11px] font-medium tracking-wider text-[#AEBFB5] mr-1">
-                活用できるAIの例：
+                {isEn ? 'Works great with:' : '活用できるAIの例：'}
               </span>
               {['Gemini', 'Gemini notebook', 'ChatGPT', 'Claude', 'Muse'].map((ai) => (
                 <span
@@ -1549,10 +1960,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch mb-8">
               <div
                 role="tablist"
-                aria-label="AI振り返り例"
+                aria-label={isEn ? 'AI reflection examples' : 'AI振り返り例'}
                 className="lg:col-span-5 flex flex-col justify-center divide-y divide-white/12 border-y border-white/12"
               >
-                {AI_SCENARIOS.map((item, idx) => {
+                {aiScenarios.map((item, idx) => {
                   const isActive = item.id === activeAiId
                   return (
                     <button
@@ -1619,10 +2030,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-6 border-b border-[#E4DEC9]">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white border border-[#E2DCCB] text-xs font-medium text-[#1F2421]">
                       <FileSpreadsheetIcon className="w-3.5 h-3.5 text-[#1D6F42]" />
-                      <span>Logpia {dates.year}・Logpia ToDo を参照中</span>
+                      <span>
+                        {isEn
+                          ? `Reading Logpia ${dates.year} & Logpia ToDo`
+                          : `Logpia ${dates.year}・Logpia ToDo を参照中`}
+                      </span>
                     </div>
                     <span className="text-[11px] font-semibold text-[#1D6F42] bg-[#EAF4EE] border border-[#CFE0D5] px-2.5 py-0.5 rounded-full">
-                      {activeScenario.aiName} の返答イメージ
+                      {isEn
+                        ? `Sample ${activeScenario.aiName} reply`
+                        : `${activeScenario.aiName} の返答イメージ`}
                     </span>
                   </div>
 
@@ -1631,7 +2048,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     className="flex justify-end mb-5 animate-fade-slide"
                   >
                     <div className="bg-[#1D6F42] text-white font-medium px-4 py-2.5 rounded-2xl rounded-tr-sm text-sm max-w-[85%] shadow-xs">
-                      「{activeScenario.prompt}」
+                      {isEn ? `“${activeScenario.prompt}”` : `「${activeScenario.prompt}」`}
                     </div>
                   </div>
 
@@ -1663,11 +2080,22 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
 
                 <div className="mt-6 pt-3.5 border-t border-[#E4DEC9] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5D645E]">
                   <span>
-                    ※<span className="lg:hidden">上</span>
-                    <span className="hidden lg:inline">左</span>の項目をクリックすると返答例が切り替わります
+                    {isEn ? (
+                      <>
+                        Select an example <span className="lg:hidden">above</span>
+                        <span className="hidden lg:inline">on the left</span> to switch preview
+                      </>
+                    ) : (
+                      <>
+                        ※<span className="lg:hidden">上</span>
+                        <span className="hidden lg:inline">左</span>の項目をクリックすると返答例が切り替わります
+                      </>
+                    )}
                   </span>
                   <span className="text-[#1D6F42] font-semibold">
-                    スプレッドシート形式だからAIが正確に読める
+                    {isEn
+                      ? 'Structured rows help AI read accurately'
+                      : 'スプレッドシート形式だからAIが正確に読める'}
                   </span>
                 </div>
               </div>
@@ -1676,22 +2104,33 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             <div className="bg-white/[0.06] border border-white/15 rounded-2xl px-5 sm:px-6 py-5 sm:py-6">
               <div className="flex flex-wrap items-center gap-2.5 mb-3">
                 <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#D49A5A]/20 border border-[#D49A5A]/45 text-[#F3D3A6] shrink-0">
-                  さらに一歩先へ
+                  {isEn ? 'Take it further' : 'さらに一歩先へ'}
                 </span>
                 <h3 className="font-serif-jp text-base sm:text-lg font-bold text-white leading-snug">
-                  AIエージェントに毎週の振り返りをおまかせ
+                  {isEn
+                    ? 'Let an AI agent handle your weekly recap'
+                    : 'AIエージェントに毎週の振り返りをおまかせ'}
                 </h3>
               </div>
               <div className="pt-3.5 border-t border-white/12 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <p className="max-w-2xl text-xs sm:text-sm text-[#CBD7D0] leading-relaxed">
-                  Geminiや対応AIエージェントからGoogleドライブを接続すれば、わざわざ開きに行かなくても、日曜夜の振り返りや優先タスクの提案まで自動で。※ユーザーご自身でAI連携設定を行ってください。Logpiaが自動でAIへデータを送ることはありません。
+                  {isEn
+                    ? 'Connect Google Drive from Gemini or a compatible AI agent for automatic Sunday recaps and priority suggestions. You configure any AI integration yourself — Logpia never sends your data to AI automatically.'
+                    : 'Geminiや対応AIエージェントからGoogleドライブを接続すれば、わざわざ開きに行かなくても、日曜夜の振り返りや優先タスクの提案まで自動で。※ユーザーご自身でAI連携設定を行ってください。Logpiaが自動でAIへデータを送ることはありません。'}
                 </p>
                 <div className="flex flex-wrap gap-2 lg:justify-end shrink-0">
-                  {[
-                    '毎週の振り返りを自動で',
-                    '未完了ToDoの優先順を提案',
-                    '気分の変化をまとめて見直し',
-                  ].map((chip) => (
+                  {(isEn
+                    ? [
+                        'Automated weekly recaps',
+                        'Suggest task priorities',
+                        'Spot mood shifts over time',
+                      ]
+                    : [
+                        '毎週の振り返りを自動で',
+                        '未完了ToDoの優先順を提案',
+                        '気分の変化をまとめて見直し',
+                      ]
+                  ).map((chip) => (
                     <span
                       key={chip}
                       className="px-3 py-1.5 rounded-full bg-[#1D6F42]/50 border border-[#3C8E5F]/50 text-xs font-medium text-[#E4F2EA]"
@@ -1715,10 +2154,12 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <span className="w-6 h-px bg-[#D49A5A]" aria-hidden="true" />
               </p>
               <h2 className="font-serif-jp text-[26px] sm:text-[34px] font-bold text-[#1F2421] tracking-[-0.02em] mb-3">
-                よくある質問
+                {isEn ? 'Frequently asked questions' : 'よくある質問'}
               </h2>
               <p className="text-sm sm:text-base text-[#525853]">
-                データ管理や権限、スマホでの使い方など、気になる点をまとめました。
+                {isEn
+                  ? 'Privacy, permissions, mobile use, and how your spreadsheets stay yours.'
+                  : 'データ管理や権限、スマホでの使い方など、気になる点をまとめました。'}
               </p>
             </div>
 
@@ -1777,13 +2218,24 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               <BrandMark size={44} />
             </div>
             <h2 className="font-serif-jp text-[26px] sm:text-[36px] lg:text-[40px] font-bold text-white tracking-[-0.02em] leading-[1.38] mb-4">
-              今日から、あなたの
-              <span className="whitespace-nowrap">Googleドライブに</span>
-              <br className="hidden sm:inline" />
-              いちばん続く日記帳を。
+              {isEn ? (
+                <>
+                  Start a journal that stays in
+                  <br className="hidden sm:inline" /> your Google Drive for good.
+                </>
+              ) : (
+                <>
+                  今日から、あなたの
+                  <span className="whitespace-nowrap">Googleドライブに</span>
+                  <br className="hidden sm:inline" />
+                  いちばん続く日記帳を。
+                </>
+              )}
             </h2>
             <p className="text-sm sm:text-base text-[#E2F0E8] mb-8 max-w-2xl mx-auto leading-relaxed">
-              まずはログインなしでお試しもOK。気に入ったらGoogle連携でそのまま引き継げます。
+              {isEn
+                ? 'Try guest mode with no sign-in required — connect Google anytime to sync everything safely.'
+                : 'まずはログインなしでお試しもOK。気に入ったらGoogle連携でそのまま引き継げます。'}
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
@@ -1803,7 +2255,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 onClick={handleOpenGuest}
                 className="w-full sm:w-auto inline-flex min-h-[50px] items-center justify-center px-6 py-3.5 rounded-xl bg-transparent hover:bg-white/10 text-white border border-white/45 font-medium text-sm sm:text-base transition-colors cursor-pointer"
               >
-                お試し画面を見てみる
+                {isEn ? 'Try guest mode' : 'お試し画面を見てみる'}
               </button>
             </div>
           </div>
@@ -1826,21 +2278,21 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               onClick={() => onNavigate('/privacy')}
               className="hover:text-[#1F2421] transition-colors cursor-pointer"
             >
-              プライバシーポリシー
+              {isEn ? 'Privacy Policy' : 'プライバシーポリシー'}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('/terms')}
               className="hover:text-[#1F2421] transition-colors cursor-pointer"
             >
-              利用規約
+              {isEn ? 'Terms of Service' : '利用規約'}
             </button>
             <button
               type="button"
               onClick={handleOpenApp}
               className="text-[#1D6F42] font-medium hover:underline cursor-pointer"
             >
-              日記画面を開く
+              {isEn ? 'Open diary' : '日記画面を開く'}
             </button>
           </div>
         </div>

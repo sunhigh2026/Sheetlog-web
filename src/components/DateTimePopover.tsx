@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
+import { useI18n } from '../i18n/I18nContext'
 import {
   addDays,
   DIAL_MONTH_OPTIONS,
@@ -45,6 +46,14 @@ function parseTimeParts(time: string): { hour: string; minute: string } {
   }
 }
 
+function formatPopoverWeekday(dateStr: string, lang: 'ja' | 'en'): string {
+  if (lang === 'ja') return `（${getJapaneseWeekday(dateStr)}）`
+  const { year, month, day } = parseDateParts(dateStr)
+  const dt = new Date(year, month - 1, day)
+  if (Number.isNaN(dt.getTime())) return ''
+  return ` (${new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(dt)})`
+}
+
 function DateTimePopoverBody({
   date,
   time,
@@ -55,6 +64,7 @@ function DateTimePopoverBody({
   onClose,
   triggerRef,
 }: Omit<DateTimePopoverProps, 'open'>) {
+  const { lang, t } = useI18n()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const { year, month, day } = parseDateParts(date)
   const { hour, minute } = parseTimeParts(time)
@@ -119,16 +129,16 @@ function DateTimePopoverBody({
     <div
       ref={containerRef}
       role="dialog"
-      aria-label="日時をダイヤルで選択"
+      aria-label={t.dateTimePopover.title}
       className="popover-enter absolute left-0 top-full z-50 mt-2 w-[320px] max-w-[calc(100vw-2rem)] rounded-[16px] border border-[#E6E3DA] bg-[#FFFFFF] p-3.5 shadow-[0_10px_28px_rgba(35,34,32,0.1)]"
     >
       {/* 1-tap quick date/time shortcuts */}
       <div className="flex items-center justify-between gap-1 pb-2.5">
         <div className="flex items-center gap-1">
           {[
-            { label: '今日', target: today },
-            { label: '昨日', target: yesterday },
-            { label: '一昨日', target: twoDaysAgo },
+            { label: t.common.today, target: today },
+            { label: lang === 'en' ? 'Yesterday' : '昨日', target: yesterday },
+            { label: lang === 'en' ? '2d ago' : '一昨日', target: twoDaysAgo },
           ].map((preset) => {
             const active = date === preset.target
             return (
@@ -152,38 +162,38 @@ function DateTimePopoverBody({
           onClick={jumpToNow}
           className="h-6 rounded-full border border-[#E6E3DA] bg-white px-2.5 text-[11.5px] text-[#5B7B6F] transition-colors hover:border-[#5B7B6F]/45 hover:bg-[#F1F5F2] focus:outline-none"
         >
-          現在時刻
+          {t.common.now}
         </button>
       </div>
 
       {/* Column headers */}
       <div className="grid grid-cols-[1.35fr_0.85fr_0.85fr_10px_0.9fr_8px_0.9fr] items-center pb-1 text-center text-[10px] tracking-[0.04em] text-[#A5A29A]">
-        <span>年</span>
-        <span>月</span>
-        <span>日</span>
+        <span>{t.dateTimePopover.year}</span>
+        <span>{t.dateTimePopover.month}</span>
+        <span>{t.dateTimePopover.day}</span>
         <span aria-hidden="true" />
-        <span>時</span>
+        <span>{t.dateTimePopover.hour}</span>
         <span aria-hidden="true" />
-        <span>分</span>
+        <span>{t.dateTimePopover.minute}</span>
       </div>
 
       {/* Single-screen 5-dial drum picker */}
       <DialDrumFrame>
         <div className="grid grid-cols-[1.35fr_0.85fr_0.85fr_10px_0.9fr_8px_0.9fr] items-center">
           <DialWheel
-            ariaLabel="年"
+            ariaLabel={t.dateTimePopover.year}
             options={yearOptions}
             value={year}
             onChange={(nextYear) => updateDateParts(nextYear, month, day)}
           />
           <DialWheel
-            ariaLabel="月"
+            ariaLabel={t.dateTimePopover.month}
             options={DIAL_MONTH_OPTIONS}
             value={month}
             onChange={(nextMonth) => updateDateParts(year, nextMonth, day)}
           />
           <DialWheel
-            ariaLabel="日"
+            ariaLabel={t.dateTimePopover.day}
             options={dayOptions}
             value={Math.min(day, dayOptions.length)}
             onChange={(nextDay) => updateDateParts(year, month, nextDay)}
@@ -194,7 +204,7 @@ function DateTimePopoverBody({
           </span>
 
           <DialWheel
-            ariaLabel="時"
+            ariaLabel={t.dateTimePopover.hour}
             options={HOUR_OPTIONS}
             value={hour}
             onChange={(nextHour) => onChangeTime(`${nextHour}:${minute}`)}
@@ -203,7 +213,7 @@ function DateTimePopoverBody({
             :
           </span>
           <DialWheel
-            ariaLabel="分"
+            ariaLabel={t.dateTimePopover.minute}
             options={MINUTE_OPTIONS}
             value={minute}
             onChange={(nextMinute) => onChangeTime(`${hour}:${nextMinute}`)}
@@ -214,7 +224,8 @@ function DateTimePopoverBody({
       {/* Footer summary + done */}
       <div className="mt-2.5 flex items-center justify-between border-t border-[#F0EEE7] pt-2.5">
         <span className="text-[12px] tabular-nums text-[#78756E]">
-          {formatSlashDate(date)}（{getJapaneseWeekday(date)}） {hour}:{minute}
+          {formatSlashDate(date)}
+          {formatPopoverWeekday(date, lang)} {hour}:{minute}
         </span>
         <button
           type="button"
@@ -224,7 +235,7 @@ function DateTimePopoverBody({
           }}
           className="rounded-lg bg-[#232220] px-3 py-1 text-[12px] font-medium text-white transition-colors hover:bg-[#353431] focus:outline-none"
         >
-          完了
+          {t.dateTimePopover.apply}
         </button>
       </div>
     </div>

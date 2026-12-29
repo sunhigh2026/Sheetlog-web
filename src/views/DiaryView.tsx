@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DiaryCalendarCard } from '../components/DiaryCalendarCard'
 import { DiaryCard } from '../components/DiaryCard'
 import { MoodIcon } from '../components/MoodIcons'
+import { useI18n } from '../i18n/I18nContext'
 import { MOOD_LIST, type DiaryEntry, type MoodLevel } from '../types/sheetlog'
 import {
   formatDiariesForAi,
   formatDisplayDate,
   getStartOfWeekDate,
+  parseDateParts,
 } from '../utils/date'
 import { trackEvent } from '../utils/analytics'
 
@@ -21,6 +23,26 @@ interface DiaryViewProps {
   onNotify: (text: string) => void
 }
 
+function formatLocalizedDate(dateStr: string, lang: 'ja' | 'en', withYear = false): string {
+  if (lang === 'ja') return formatDisplayDate(dateStr, withYear)
+  const { year, month, day } = parseDateParts(dateStr)
+  const dt = new Date(year, month - 1, day)
+  if (Number.isNaN(dt.getTime())) return dateStr
+  return new Intl.DateTimeFormat('en-US', {
+    ...(withYear ? { year: 'numeric' } : {}),
+    month: 'short',
+    day: 'numeric',
+    weekday: 'short',
+  }).format(dt)
+}
+
+function formatLocalizedMonthLabel(year: number, monthIndex: number, lang: 'ja' | 'en'): string {
+  if (lang === 'ja') return `${year}年${monthIndex + 1}月`
+  return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(
+    new Date(year, monthIndex, 1),
+  )
+}
+
 export function DiaryView({
   today,
   diary,
@@ -31,6 +53,7 @@ export function DiaryView({
   onRequestLoadYear,
   onNotify,
 }: DiaryViewProps) {
+  const { lang, t } = useI18n()
   const [viewYear, setViewYear] = useState<number>(() => Number(today.slice(0, 4)))
   const [viewMonth, setViewMonth] = useState<number>(() => Number(today.slice(5, 7)) - 1)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
@@ -72,7 +95,7 @@ export function DiaryView({
       if (!q) return true
       return (
         entry.body.toLowerCase().includes(q) ||
-        entry.tags.some((t) => t.toLowerCase().includes(q)) ||
+        entry.tags.some((tg) => tg.toLowerCase().includes(q)) ||
         (!entry.dateUnknown && entry.date.includes(q))
       )
     })
@@ -101,8 +124,8 @@ export function DiaryView({
 
   const usedTags = useMemo(() => {
     const tagSet = new Set<string>()
-    diary.forEach((d) => d.tags.forEach((t) => tagSet.add(t)))
-    return availableTags.filter((t) => tagSet.has(t))
+    diary.forEach((d) => d.tags.forEach((tg) => tagSet.add(tg)))
+    return availableTags.filter((tg) => tagSet.has(tg))
   }, [diary, availableTags])
 
   const handleChangeMonth = (year: number, month: number) => {
@@ -114,7 +137,7 @@ export function DiaryView({
   const copyEntries = async (targetEntries: DiaryEntry[], label: string) => {
     setCopyMenuOpen(false)
     if (targetEntries.length === 0) {
-      onNotify(`${label}の日記がありません`)
+      onNotify(lang === 'en' ? `No entries for ${label}` : `${label}の日記がありません`)
       return
     }
     const text = formatDiariesForAi(targetEntries, label)
@@ -131,7 +154,7 @@ export function DiaryView({
       document.execCommand('copy')
       document.body.removeChild(el)
     }
-    onNotify('GeminiやGemini notebookにそのまま貼れます')
+    onNotify(t.diary.copiedToast)
   }
 
   const handleCopyScope = (scope: 'filtered' | 'week' | 'month') => {
@@ -139,22 +162,31 @@ export function DiaryView({
     if (scope === 'week') {
       const start = getStartOfWeekDate(today)
       const list = diary.filter((e) => !e.dateUnknown && e.date >= start && e.date <= today)
-      void copyEntries(list, '今週')
+      void copyEntries(list, lang === 'en' ? 'this week' : '今週')
       return
     }
     if (scope === 'month') {
       const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`
       const list = diary.filter((e) => !e.dateUnknown && e.date.startsWith(prefix))
-      void copyEntries(list, `${viewYear}年${viewMonth + 1}月`)
+      void copyEntries(list, formatLocalizedMonthLabel(viewYear, viewMonth, lang))
       return
     }
     const scopeLabel = selectedDate
-      ? formatDisplayDate(selectedDate, true)
+      ? formatLocalizedDate(selectedDate, lang, true)
       : hasFilter
-        ? '絞り込み結果'
-        : 'すべて'
+        ? lang === 'en'
+          ? 'filtered entries'
+          : '絞り込み結果'
+        : lang === 'en'
+          ? 'all entries'
+          : 'すべて'
     void copyEntries(filtered, scopeLabel)
   }
+
+  const monthShortLabel =
+    lang === 'en'
+      ? new Intl.DateTimeFormat('en-US', { month: 'short' }).format(new Date(viewYear, viewMonth, 1))
+      : `${viewMonth + 1}月分`
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start lg:gap-8">
@@ -162,9 +194,11 @@ export function DiaryView({
       <div className="space-y-4 lg:sticky lg:top-24">
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-baseline gap-2.5">
-            <h1 className="text-[16px] font-medium tracking-[0.03em] text-[#232220]">日記</h1>
+            <h1 className="text-[16px] font-medium tracking-[0.03em] text-[#232220]">
+              {t.diary.title}
+            </h1>
             <span className="text-[12px] tabular-nums text-[#A5A29A]">
-              {filtered.length}件{hasFilter ? ` / 全${diary.length}件` : ''}
+              {t.diary.count(filtered.length, diary.length, hasFilter)}
             </span>
           </div>
 
@@ -175,18 +209,18 @@ export function DiaryView({
                 type="button"
                 onClick={() => handleCopyScope('filtered')}
                 className="inline-flex h-7 items-center gap-1 px-2.5 text-[11.5px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
-                title="現在表示中の日記をAI振り返り用にコピー"
+                title={t.diary.aiCopyTitle}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="9" y="9" width="11" height="11" rx="2" />
                   <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
                 </svg>
-                <span>AI用にコピー</span>
+                <span>{t.diary.aiCopy}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setCopyMenuOpen((v) => !v)}
-                aria-label="コピー期間を選択"
+                aria-label={t.diary.copyScopeAria}
                 aria-expanded={copyMenuOpen}
                 className="flex h-7 w-6 items-center justify-center border-l border-[#EFECE4] text-[#8A877F] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
               >
@@ -197,27 +231,27 @@ export function DiaryView({
             </div>
 
             {copyMenuOpen && (
-              <div className="popover-enter absolute right-0 top-full z-30 mt-1.5 w-[160px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_8px_24px_rgba(35,34,32,0.1)]">
+              <div className="popover-enter absolute right-0 top-full z-30 mt-1.5 w-[168px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_8px_24px_rgba(35,34,32,0.1)]">
                 <button
                   type="button"
                   onClick={() => handleCopyScope('filtered')}
                   className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
                 >
-                  表示中をコピー
+                  {t.diary.copyFiltered}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleCopyScope('week')}
                   className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
                 >
-                  今週をコピー
+                  {t.diary.copyWeek}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleCopyScope('month')}
                   className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
                 >
-                  {viewMonth + 1}月分をコピー
+                  {t.diary.copyMonth(monthShortLabel)}
                 </button>
               </div>
             )}
@@ -262,15 +296,15 @@ export function DiaryView({
               enterKeyHint="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="本文・タグで検索…"
-              aria-label="日記を本文やタグで検索"
+              placeholder={t.diary.searchPlaceholder}
+              aria-label={t.diary.searchPlaceholder}
               className="h-10 w-full rounded-[12px] border border-[#E6E3DA] bg-white pr-9 pl-9 text-[13.5px] text-[#232220] placeholder:text-[#B0ADA5] transition-colors focus:border-[#C5C1B6] focus:outline-none"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label="検索をクリア"
+                aria-label={t.diary.clearFilters}
                 className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[11px] text-[#A5A29A] hover:bg-[#F4F2EC] hover:text-[#232220]"
               >
                 ✕
@@ -296,7 +330,7 @@ export function DiaryView({
                   }`}
                 >
                   <MoodIcon level={m.level} size={14} active={selected} />
-                  <span>{m.label}</span>
+                  <span>{t.moods[m.level]}</span>
                 </button>
               )
             })}
@@ -335,8 +369,12 @@ export function DiaryView({
               onClick={() => setSelectedDate(null)}
               className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#EEF3F1] px-3 text-[12px] font-medium text-[#3F5C51] transition-colors hover:bg-[#E1ECE8]"
             >
-              <span>{formatDisplayDate(selectedDate)}を表示中</span>
-              <span aria-hidden="true">× 解除</span>
+              <span>
+                {lang === 'en'
+                  ? formatLocalizedDate(selectedDate, lang)
+                  : `${formatDisplayDate(selectedDate)}を表示中`}
+              </span>
+              <span aria-hidden="true">× {t.diary.clearFilters}</span>
             </button>
           </div>
         )}
@@ -344,9 +382,7 @@ export function DiaryView({
         {groupedByDate.length === 0 ? (
           <div className="py-12 text-center">
             <p className="text-[13.5px] text-[#9A978F]">
-              {diary.length === 0
-                ? 'まだ日記の記録がありません'
-                : '条件に一致する日記が見つかりませんでした'}
+              {diary.length === 0 ? t.diary.emptyNoEntries : t.diary.emptyNoMatch}
             </p>
             {selectedDate && (
               <button
@@ -355,32 +391,47 @@ export function DiaryView({
                 className="mt-3 inline-flex h-8 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-3.5 text-[12px] font-medium text-[#5B7B6F] transition-colors hover:border-[#5B7B6F]/45 hover:bg-[#F1F5F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
               >
                 <span aria-hidden="true">+</span>
-                <span>{formatDisplayDate(selectedDate)}に日記を追加</span>
+                <span>
+                  {lang === 'en'
+                    ? `${t.diary.writeForDate} (${formatLocalizedDate(selectedDate, lang)})`
+                    : `${formatDisplayDate(selectedDate)}に日記を追加`}
+                </span>
               </button>
             )}
           </div>
         ) : (
           <div className="space-y-6">
             {groupedByDate.map((group) => (
-              <section key={group.date} aria-label={group.isUnknown ? '日付不明' : group.date}>
+              <section
+                key={group.date}
+                aria-label={group.isUnknown ? t.common.unknownDate : group.date}
+              >
                 <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
                   <div className="flex items-baseline gap-2">
                     <h2 className="text-[12.5px] font-medium tracking-[0.03em] text-[#78756E]">
-                      {group.isUnknown ? '日付不明' : formatDisplayDate(group.date, true)}
+                      {group.isUnknown
+                        ? t.common.unknownDate
+                        : formatLocalizedDate(group.date, lang, true)}
                     </h2>
                     <span className="text-[11.5px] tabular-nums text-[#A5A29A]">
-                      （{group.entries.length}件）
+                      {lang === 'en'
+                        ? `(${group.entries.length})`
+                        : `（${group.entries.length}件）`}
                     </span>
                   </div>
                   {!group.isUnknown && (
                     <button
                       type="button"
                       onClick={() => onComposeForDate(group.date)}
-                      aria-label={`${formatDisplayDate(group.date, true)}に日記を追加`}
+                      aria-label={
+                        lang === 'en'
+                          ? `Add entry for ${formatLocalizedDate(group.date, lang, true)}`
+                          : `${formatDisplayDate(group.date, true)}に日記を追加`
+                      }
                       className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-2.5 text-[11.5px] font-medium text-[#5B7B6F] transition-colors hover:border-[#5B7B6F]/45 hover:bg-[#F1F5F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
                     >
                       <span aria-hidden="true">+</span>
-                      <span>追加</span>
+                      <span>{t.tags.add}</span>
                     </button>
                   )}
                 </div>

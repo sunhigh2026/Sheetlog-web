@@ -39,6 +39,7 @@ import {
   mergeYearTodos,
   type PushedRecordVersion,
 } from '../services/syncMerge'
+import { getCurrentLang } from '../i18n/I18nContext'
 import { trackEvent } from '../utils/analytics'
 import {
   DEFAULT_TAGS,
@@ -98,22 +99,29 @@ function readInitialAuthParam(): string | null {
 
 function getInitialAuthNotice(param: string | null): string | null {
   if (param === 'cancelled') {
-    return 'Googleログインがキャンセルされました。ローカルモードのまま利用できます。'
+    return getCurrentLang() === 'en'
+      ? 'Google sign-in was canceled. You can keep using guest mode.'
+      : 'Googleログインがキャンセルされました。ローカルモードのまま利用できます。'
   }
   return null
 }
 
 function getInitialSyncError(param: string | null): SyncError | null {
+  const isEn = getCurrentLang() === 'en'
   if (param === 'misconfigured') {
     return {
       kind: 'auth_unavailable',
-      message: 'OAuth環境変数（またはCOOKIE_SECRET）が未設定のため連携できません。',
+      message: isEn
+        ? 'OAuth environment variables (or COOKIE_SECRET) are not configured.'
+        : 'OAuth環境変数（またはCOOKIE_SECRET）が未設定のため連携できません。',
     }
   }
   if (param && param !== 'connected' && param !== 'cancelled') {
     return {
       kind: 'auth_expired',
-      message: 'Google認証を完了できませんでした。もう一度お試しください。',
+      message: isEn
+        ? 'Could not complete Google sign-in. Please try again.'
+        : 'Google認証を完了できませんでした。もう一度お試しください。',
     }
   }
   return null
@@ -378,7 +386,7 @@ export function useSheetLog() {
 
         const payload =
           batch.length > 0
-            ? await pushBatchToServer(targetYear, batch, includePrevYearTodos)
+            ? await pushBatchToServer(targetYear, batch, includePrevYearTodos, getCurrentLang())
             : await pullYearFromServer(targetYear, includePrevYearTodos)
 
         applyServerPayload(payload, pushedVersions)
@@ -494,7 +502,10 @@ export function useSheetLog() {
         if (me.expired || (loadWasConnected() && !authParam)) {
           setSyncError({
             kind: 'auth_expired',
-            message: 'Googleアカウントの認証が切れました。設定から再連携してください。',
+            message:
+              getCurrentLang() === 'en'
+                ? 'Your Google session expired. Please reconnect in Settings.'
+                : 'Googleアカウントの認証が切れました。設定から再連携してください。',
           })
         }
       }

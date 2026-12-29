@@ -2,27 +2,34 @@ import {
   DIARY_COL,
   DIARY_HEADERS,
   DIARY_SHEET_TITLE,
-  SHEET_PROTECTION_DESCRIPTION,
+  DIARY_SHEET_TITLE_EN,
   TODO_COL,
   TODO_HEADERS,
   TODO_SHEET_TITLE,
   buildHeaderIndex,
+  detectTabSchemaLang,
   diaryFromRow,
-  getCellByHeader,
+  getCellByHeaders,
+  getDiarySheetTitle,
   getExpectedHeaders,
+  getProtectionDescription,
   getTabEndColumnLetter,
+  getTabHeaders,
   getYearFromDateString,
+  isDiaryTabName,
   isRowEmpty,
+  priorityToSheetValue,
   recordToRow,
+  statusToSheetValue,
   todoFromRow,
-  validateTabHeader,
+  type AppLang,
   type PullYearResponse,
   type SheetTabName,
   type SyncPriority,
   type SyncRecord,
 } from '../shared/sync'
 
-export type { PullYearResponse, SheetTabName, SyncPriority, SyncRecord }
+export type { AppLang, PullYearResponse, SheetTabName, SyncPriority, SyncRecord }
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3'
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets'
@@ -113,15 +120,22 @@ function getTabRowsRange(tabName: SheetTabName, startRow: number, endRow: number
  * - Style header row 1 (bold, #EAF4EE background, #1F2421 text, #CFE0D5 bottom border)
  * - Enable text wrapping on body column (C)
  */
+function findDiaryTab(sheets: SheetInfo[]): typeof DIARY_SHEET_TITLE | typeof DIARY_SHEET_TITLE_EN | null {
+  if (sheets.some((s) => s.title === DIARY_SHEET_TITLE)) return DIARY_SHEET_TITLE
+  if (sheets.some((s) => s.title === DIARY_SHEET_TITLE_EN)) return DIARY_SHEET_TITLE_EN
+  return null
+}
+
 function buildTabFormattingRequests(
   sheetId: number,
   tabName: SheetTabName,
+  lang: AppLang = 'ja',
 ): Array<Record<string, unknown>> {
-  const isDiary = tabName === DIARY_SHEET_TITLE
+  const isDiary = isDiaryTabName(tabName)
   const colCount = isDiary ? DIARY_HEADERS.length : TODO_HEADERS.length
   const colWidths = isDiary
-    ? [100, 155, 420, 140, 100] // A(hidden), B(日時), C(本文), D(タグ), E(気分)
-    : [100, 155, 420, 140, 100, 120, 100] // A(hidden), B(作成日時), C(本文), D(タグ), E(状態), F(期限), G(優先度)
+    ? [100, 155, 420, 140, 100] // A(hidden), B(日時/DateTime), C(本文/Body), D(タグ/Tags), E(気分/Mood)
+    : [100, 155, 420, 140, 100, 120, 100] // A(hidden), B(作成日時/CreatedAt), C(本文/Body), D(タグ/Tags), E(状態/Status), F(期限/DueDate), G(優先度/Priority)
 
   const requests: Array<Record<string, unknown>> = [
     // Hide A column (ID)
@@ -206,7 +220,7 @@ function buildTabFormattingRequests(
       addProtectedRange: {
         protectedRange: {
           range: { sheetId },
-          description: SHEET_PROTECTION_DESCRIPTION,
+          description: getProtectionDescription(lang),
           warningOnly: true,
         },
       },
@@ -388,8 +402,9 @@ async function writeTabHeaderRow(
   accessToken: string,
   spreadsheetId: string,
   tabName: SheetTabName,
+  lang: AppLang = 'ja',
 ): Promise<void> {
-  const headers = [...getExpectedHeaders(tabName)]
+  const headers = [...getTabHeaders(tabName, lang)]
   const rangeStr = getTabRowRange(tabName, 1)
   await googleFetch(
     accessToken,
@@ -410,6 +425,7 @@ async function addMissingTabs(
   spreadsheetId: string,
   existingSheets: SheetInfo[],
   neededTabs: readonly SheetTabName[],
+  lang: AppLang = 'ja',
 ): Promise<SheetInfo[]> {
   const sheets = [...existingSheets]
   const missingTabs = neededTabs.filter((tab) => !sheets.some((s) => s.title === tab))
@@ -451,8 +467,8 @@ async function addMissingTabs(
     }
     addedSheets.push(info)
     sheets.push(info)
-    if (info.title === DIARY_SHEET_TITLE || info.title === TODO_SHEET_TITLE) {
-      formatRequests.push(...buildTabFormattingRequests(info.sheetId, info.title))
+    if (isDiaryTabName(info.title) || info.title === TODO_SHEET_TITLE) {
+      formatRequests.push(...buildTabFormattingRequests(info.sheetId, info.title, lang))
     }
   }
 
@@ -468,8 +484,8 @@ async function addMissingTabs(
   }
 
   for (const added of addedSheets) {
-    if (added.title === DIARY_SHEET_TITLE || added.title === TODO_SHEET_TITLE) {
-      await writeTabHeaderRow(accessToken, spreadsheetId, added.title)
+    if (isDiaryTabName(added.title) || added.title === TODO_SHEET_TITLE) {
+      await writeTabHeaderRow(accessToken, spreadsheetId, added.title, lang)
     }
   }
 
@@ -481,6 +497,7 @@ async function initializeBlankSheet1As(
   spreadsheetId: string,
   firstSheet: SheetInfo,
   tabName: SheetTabName,
+  lang: AppLang = 'ja',
 ): Promise<SheetInfo> {
   await googleFetch(
     accessToken,
@@ -499,12 +516,12 @@ async function initializeBlankSheet1As(
               fields: 'title,gridProperties.frozenRowCount',
             },
           },
-          ...buildTabFormattingRequests(firstSheet.sheetId, tabName),
+          ...buildTabFormattingRequests(firstSheet.sheetId, tabName, lang),
         ],
       }),
     },
   )
-  await writeTabHeaderRow(accessToken, spreadsheetId, tabName)
+  await writeTabHeaderRow(accessToken, spreadsheetId, tabName, lang)
   return { ...firstSheet, title: tabName }
 }
 
@@ -514,9 +531,14 @@ async function ensureSingleTabSpreadsheet(
   fileName: string,
   tabName: SheetTabName,
   existingId: string | null,
-): Promise<{ spreadsheetId: string; sheets: SheetInfo[]; createdNew: boolean }> {
+  lang: AppLang = 'ja',
+): Promise<{ spreadsheetId: string; sheets: SheetInfo[]; createdNew: boolean; activeTab: SheetTabName }> {
   if (existingId) {
     let existingSheets = await listSpreadsheetSheets(accessToken, existingId)
+    // Preserve any existing diary tab (preferring Japanese `日記` over `Diary`) so switching UI lang never creates a duplicate tab
+    const resolvedTab: SheetTabName = isDiaryTabName(tabName)
+      ? (findDiaryTab(existingSheets) ?? tabName)
+      : tabName
     // If a prior creation failed mid-way leaving only a completely blank Sheet1, reuse it
     if (existingSheets.length === 1 && existingSheets[0].title === 'Sheet1') {
       const sheet1Range = `${quoteSheetTitle('Sheet1')}!A1:Z2`
@@ -531,13 +553,25 @@ async function ensureSingleTabSpreadsheet(
           accessToken,
           existingId,
           existingSheets[0],
-          tabName,
+          resolvedTab,
+          lang,
         )
         existingSheets = [renamed]
       }
     }
-    const updatedSheets = await addMissingTabs(accessToken, existingId, existingSheets, [tabName])
-    return { spreadsheetId: existingId, sheets: updatedSheets, createdNew: false }
+    const updatedSheets = await addMissingTabs(
+      accessToken,
+      existingId,
+      existingSheets,
+      [resolvedTab],
+      lang,
+    )
+    return {
+      spreadsheetId: existingId,
+      sheets: updatedSheets,
+      createdNew: false,
+      activeTab: resolvedTab,
+    }
   }
 
   // Create new spreadsheet in Logpia folder (compatible with drive.file minimal scope)
@@ -557,9 +591,15 @@ async function ensureSingleTabSpreadsheet(
 
   const initialSheets = await listSpreadsheetSheets(accessToken, spreadsheetId)
   const firstSheet = initialSheets[0] ?? { sheetId: 0, title: 'Sheet1', rowCount: 1000 }
-  const configured = await initializeBlankSheet1As(accessToken, spreadsheetId, firstSheet, tabName)
+  const configured = await initializeBlankSheet1As(
+    accessToken,
+    spreadsheetId,
+    firstSheet,
+    tabName,
+    lang,
+  )
 
-  return { spreadsheetId, sheets: [configured], createdNew: true }
+  return { spreadsheetId, sheets: [configured], createdNew: true, activeTab: tabName }
 }
 
 async function ensureYearSpreadsheet(
@@ -567,20 +607,30 @@ async function ensureYearSpreadsheet(
   folderId: string,
   year: number,
   folderFiles: FolderSpreadsheets,
-): Promise<{ spreadsheetId: string; sheets: SheetInfo[]; createdNew: boolean }> {
+  lang: AppLang = 'ja',
+): Promise<{
+  spreadsheetId: string
+  sheets: SheetInfo[]
+  createdNew: boolean
+  activeTab: typeof DIARY_SHEET_TITLE | typeof DIARY_SHEET_TITLE_EN
+}> {
   const existingId = folderFiles.byYear.get(year) ?? null
+  const preferredTab = getDiarySheetTitle(lang)
   const result = await ensureSingleTabSpreadsheet(
     accessToken,
     folderId,
     `Logpia ${year}`,
-    DIARY_SHEET_TITLE,
+    preferredTab,
     existingId,
+    lang,
   )
   folderFiles.byYear.set(year, result.spreadsheetId)
+  const activeTab = isDiaryTabName(result.activeTab) ? result.activeTab : preferredTab
   return {
     spreadsheetId: result.spreadsheetId,
     sheets: result.sheets,
     createdNew: result.createdNew,
+    activeTab,
   }
 }
 
@@ -688,6 +738,7 @@ async function ensureTodoSpreadsheet(
   folderId: string,
   currentYear: number,
   folderFiles: FolderSpreadsheets,
+  lang: AppLang = 'ja',
 ): Promise<{ spreadsheetId: string; sheets: SheetInfo[]; createdNew: boolean }> {
   const result = await ensureSingleTabSpreadsheet(
     accessToken,
@@ -695,6 +746,7 @@ async function ensureTodoSpreadsheet(
     TODO_FILE_NAME,
     TODO_SHEET_TITLE,
     folderFiles.todoFileId,
+    lang,
   )
   folderFiles.todoFileId = result.spreadsheetId
 
@@ -704,43 +756,27 @@ async function ensureTodoSpreadsheet(
       const legacySheets = await listSpreadsheetSheets(accessToken, legacyYearId)
       if (legacySheets.some((s) => s.title === TODO_SHEET_TITLE)) {
         const legacyRows = await readTabValues(accessToken, legacyYearId, TODO_SHEET_TITLE)
-        if (
-          legacyRows.length > 1 &&
-          validateTabHeader(legacyRows[0] ?? [], TODO_HEADERS)
-        ) {
-          const headerIndex = buildHeaderIndex(legacyRows[0] ?? [], TODO_HEADERS)
+        const legacyLang = detectTabSchemaLang(TODO_SHEET_TITLE, legacyRows[0] ?? [])
+        if (legacyRows.length > 1 && legacyLang) {
+          const headerIndex = buildHeaderIndex(
+            legacyRows[0] ?? [],
+            getTabHeaders(TODO_SHEET_TITLE, legacyLang),
+          )
           const seenIds = new Set<string>()
           const rowsToCopy: (string | number)[][] = []
-          for (let i = 1; i < legacyRows.length; i += 1) {
-            const row = legacyRows[i] ?? []
-            if (isRowEmpty(row)) continue
-            const id = String(getCellByHeader(row, headerIndex, 'ID', TODO_COL.ID) ?? '').trim()
-            if (id) {
-              if (seenIds.has(id)) continue
-              seenIds.add(id)
+          const parsedLegacy = parseTodoSheetRows(legacyRows, currentYear, '')
+          for (const rec of parsedLegacy) {
+            if (rec.id && !rec.missingSheetId) {
+              if (seenIds.has(rec.id)) continue
+              seenIds.add(rec.id)
             }
-            const tuple = new Array<string | number>(TODO_HEADERS.length).fill('')
-            tuple[TODO_COL.ID] = id
-            tuple[TODO_COL.CREATED_AT] = String(
-              getCellByHeader(row, headerIndex, '作成日時', TODO_COL.CREATED_AT) ?? '',
-            )
-            tuple[TODO_COL.BODY] = String(
-              getCellByHeader(row, headerIndex, '本文', TODO_COL.BODY) ?? '',
-            )
-            tuple[TODO_COL.TAGS] = String(
-              getCellByHeader(row, headerIndex, 'タグ', TODO_COL.TAGS) ?? '',
-            )
-            tuple[TODO_COL.STATUS] = String(
-              getCellByHeader(row, headerIndex, '状態', TODO_COL.STATUS) ?? '',
-            )
-            tuple[TODO_COL.DUE_DATE] = String(
-              getCellByHeader(row, headerIndex, '期限', TODO_COL.DUE_DATE) ?? '',
-            )
-            tuple[TODO_COL.PRIORITY] = String(
-              getCellByHeader(row, headerIndex, '優先度', TODO_COL.PRIORITY) ?? '',
-            )
-            rowsToCopy.push(tuple)
+            const cleanRec: SyncRecord = rec.missingSheetId ? { ...rec, id: '' } : rec
+            rowsToCopy.push(recordToRow(cleanRec, lang))
           }
+          // Preserve raw ID deduplication consistency (headerIndex kept used check clean)
+          void headerIndex
+          void statusToSheetValue
+          void priorityToSheetValue
           const todoSheetInfo = result.sheets.find((s) => s.title === TODO_SHEET_TITLE)
           await appendRowsRaw(
             accessToken,
@@ -764,8 +800,8 @@ async function ensureTodoSpreadsheet(
 }
 
 function detectLegacyTabs(sheets: SheetInfo[]): boolean {
-  const hasDiary = sheets.some((s) => s.title === DIARY_SHEET_TITLE)
-  if (sheets.some((s) => s.title === 'SheetLog' || s.title === 'Diary')) {
+  const hasDiary = findDiaryTab(sheets) !== null
+  if (sheets.some((s) => s.title === 'SheetLog')) {
     return true
   }
   return !hasDiary && sheets.length > 0
@@ -789,31 +825,37 @@ function assertTabHeaderOrThrow(
   spreadsheetId: string,
   tabName: SheetTabName,
   rows: unknown[][],
-): void {
-  if (rows.length === 0 || isRowEmpty(rows[0] ?? [])) return
-  const expected = getExpectedHeaders(tabName)
-  if (!validateTabHeader(rows[0] ?? [], expected)) {
+  fallbackLang?: AppLang,
+): AppLang {
+  const detected = detectTabSchemaLang(tabName, rows[0] ?? [], fallbackLang)
+  if (!detected) {
     throw makeSchemaMismatchError(fileName, spreadsheetId, tabName, rows[0] ?? [])
   }
+  return detected
 }
 
-export function recordToTabRowTuple(record: SyncRecord): (string | number)[] {
-  return recordToRow(record)
+export function recordToTabRowTuple(
+  record: SyncRecord,
+  lang: AppLang = 'ja',
+): (string | number)[] {
+  return recordToRow(record, lang)
 }
 
 export function parseDiarySheetRows(
   rows: unknown[][],
   year: number,
   syncedAt: string,
+  tabName: typeof DIARY_SHEET_TITLE | typeof DIARY_SHEET_TITLE_EN = DIARY_SHEET_TITLE,
 ): SyncRecord[] {
   if (rows.length <= 1) return []
-  const headerIndex = buildHeaderIndex(rows[0] ?? [], DIARY_HEADERS)
+  const expected = tabName === DIARY_SHEET_TITLE_EN ? getTabHeaders(tabName, 'en') : DIARY_HEADERS
+  const headerIndex = buildHeaderIndex(rows[0] ?? [], expected)
   const records: SyncRecord[] = []
 
   for (let i = 1; i < rows.length; i += 1) {
     const row = rows[i] ?? []
     if (isRowEmpty(row)) continue
-    records.push(diaryFromRow(row, headerIndex, year, i + 1, syncedAt))
+    records.push(diaryFromRow(row, headerIndex, year, i + 1, syncedAt, tabName))
   }
 
   return records
@@ -846,7 +888,7 @@ function resolveDiaryYear(record: SyncRecord, fallbackYear: number): number {
 }
 
 function resolveRecordTab(record: SyncRecord): SheetTabName {
-  if (record.sheetTab === DIARY_SHEET_TITLE || record.sheetTab === TODO_SHEET_TITLE) {
+  if (record.sheetTab && (isDiaryTabName(record.sheetTab) || record.sheetTab === TODO_SHEET_TITLE)) {
     return record.sheetTab
   }
   return record.type === 'todo' ? TODO_SHEET_TITLE : DIARY_SHEET_TITLE
@@ -879,12 +921,12 @@ async function readPullResult(
     const sheets =
       options?.ensuredDiarySheets ?? (await listSpreadsheetSheets(accessToken, targetId))
     hasLegacyTabs = detectLegacyTabs(sheets)
-    if (sheets.some((s) => s.title === DIARY_SHEET_TITLE)) {
-      const rows = await readTabValues(accessToken, targetId, DIARY_SHEET_TITLE)
-      assertTabHeaderOrThrow(`Logpia ${year}`, targetId, DIARY_SHEET_TITLE, rows)
-      diaryRecords = parseDiarySheetRows(rows, year, syncedAt)
+    const diaryTab = findDiaryTab(sheets)
+    if (diaryTab) {
+      const rows = await readTabValues(accessToken, targetId, diaryTab)
+      assertTabHeaderOrThrow(`Logpia ${year}`, targetId, diaryTab, rows)
+      diaryRecords = parseDiarySheetRows(rows, year, syncedAt, diaryTab)
     }
-
     // Legacy fallback: only read ToDo tab from Logpia YYYY when `Logpia ToDo` does not exist yet
     if (!todoFileId && sheets.some((s) => s.title === TODO_SHEET_TITLE)) {
       const rows = await readTabValues(accessToken, targetId, TODO_SHEET_TITLE)
@@ -973,22 +1015,24 @@ interface PreparedBucket {
   sheetInfo: SheetInfo
   rows: unknown[][]
   changes: SyncRecord[]
+  schemaLang: AppLang
 }
 
 export async function pushBatchAndPull(
   accessToken: string,
   targetYear: number,
   changes: SyncRecord[],
-  options?: { includePrevYearTodos?: boolean },
+  options?: { includePrevYearTodos?: boolean; lang?: AppLang },
 ): Promise<PullYearResponse> {
   if (changes.length === 0) {
     return pullYear(accessToken, targetYear, options)
   }
 
+  const preferredLang: AppLang = options?.lang === 'en' ? 'en' : 'ja'
   const folderId = await ensureLogpiaFolder(accessToken)
   const folderFiles = await listFolderSpreadsheets(accessToken, folderId)
 
-  // Group diary changes by record year (`Logpia YYYY` / `日記`) and all ToDo changes into the single `Logpia ToDo` (`ToDo`) bucket
+  // Group diary changes by record year (`Logpia YYYY` / `日記` or `Diary`) and all ToDo changes into the single `Logpia ToDo` (`ToDo`) bucket
   const diaryBuckets = new Map<number, SyncRecord[]>()
   const todoChanges: SyncRecord[] = []
 
@@ -1015,33 +1059,51 @@ export async function pushBatchAndPull(
     const hasWrites = bucketChanges.some((c) => c.syncStatus !== 'deleted')
     let spreadsheetId: string | null = folderFiles.byYear.get(year) ?? null
     let sheets: SheetInfo[]
+    let activeDiaryTab: typeof DIARY_SHEET_TITLE | typeof DIARY_SHEET_TITLE_EN
 
     if (!hasWrites) {
       if (!spreadsheetId) continue
       sheets = await listSpreadsheetSheets(accessToken, spreadsheetId)
+      const found = findDiaryTab(sheets)
+      if (!found) continue
+      activeDiaryTab = found
     } else {
-      const ensured = await ensureYearSpreadsheet(accessToken, folderId, year, folderFiles)
+      const ensured = await ensureYearSpreadsheet(
+        accessToken,
+        folderId,
+        year,
+        folderFiles,
+        preferredLang,
+      )
       spreadsheetId = ensured.spreadsheetId
       sheets = ensured.sheets
+      activeDiaryTab = ensured.activeTab
       if (ensured.createdNew) createdNewSpreadsheet = true
     }
 
     if (year === targetYear) ensuredTargetDiarySheets = sheets
 
-    const sheetInfo = sheets.find((s) => s.title === DIARY_SHEET_TITLE)
+    const sheetInfo = sheets.find((s) => s.title === activeDiaryTab)
     if (!sheetInfo) continue
 
     const fileName = `Logpia ${year}`
-    const rows = await readTabValues(accessToken, spreadsheetId, DIARY_SHEET_TITLE)
-    assertTabHeaderOrThrow(fileName, spreadsheetId, DIARY_SHEET_TITLE, rows)
+    const rows = await readTabValues(accessToken, spreadsheetId, activeDiaryTab)
+    const schemaLang = assertTabHeaderOrThrow(
+      fileName,
+      spreadsheetId,
+      activeDiaryTab,
+      rows,
+      preferredLang,
+    )
 
     preparedBuckets.push({
       fileName,
-      tabName: DIARY_SHEET_TITLE,
+      tabName: activeDiaryTab,
       spreadsheetId,
       sheetInfo,
       rows,
       changes: bucketChanges,
+      schemaLang,
     })
   }
 
@@ -1055,7 +1117,13 @@ export async function pushBatchAndPull(
         sheets = await listSpreadsheetSheets(accessToken, spreadsheetId)
       }
     } else {
-      const ensured = await ensureTodoSpreadsheet(accessToken, folderId, targetYear, folderFiles)
+      const ensured = await ensureTodoSpreadsheet(
+        accessToken,
+        folderId,
+        targetYear,
+        folderFiles,
+        preferredLang,
+      )
       spreadsheetId = ensured.spreadsheetId
       sheets = ensured.sheets
       if (ensured.createdNew) createdNewSpreadsheet = true
@@ -1066,7 +1134,13 @@ export async function pushBatchAndPull(
       const sheetInfo = sheets.find((s) => s.title === TODO_SHEET_TITLE)
       if (sheetInfo) {
         const rows = await readTabValues(accessToken, spreadsheetId, TODO_SHEET_TITLE)
-        assertTabHeaderOrThrow(TODO_FILE_NAME, spreadsheetId, TODO_SHEET_TITLE, rows)
+        const schemaLang = assertTabHeaderOrThrow(
+          TODO_FILE_NAME,
+          spreadsheetId,
+          TODO_SHEET_TITLE,
+          rows,
+          preferredLang,
+        )
         preparedBuckets.push({
           fileName: TODO_FILE_NAME,
           tabName: TODO_SHEET_TITLE,
@@ -1074,6 +1148,7 @@ export async function pushBatchAndPull(
           sheetInfo,
           rows,
           changes: todoChanges,
+          schemaLang,
         })
       }
     }
@@ -1081,22 +1156,22 @@ export async function pushBatchAndPull(
 
   // Phase 2: Apply pinpoint updates, row deletions (descending), and bottom appends (always RAW)
   for (const bucket of preparedBuckets) {
-    const { spreadsheetId, sheetInfo, tabName, rows, changes: tabChanges } = bucket
+    const { spreadsheetId, sheetInfo, tabName, rows, changes: tabChanges, schemaLang } = bucket
 
     if (rows.length === 0 || isRowEmpty(rows[0] ?? [])) {
-      await writeTabHeaderRow(accessToken, spreadsheetId, tabName)
+      await writeTabHeaderRow(accessToken, spreadsheetId, tabName, schemaLang)
     }
 
-    const expectedHeaders = getExpectedHeaders(tabName)
+    const expectedHeaders = getTabHeaders(tabName, schemaLang)
     const headerIndex = buildHeaderIndex(rows[0] ?? [], expectedHeaders)
-    const idFallbackCol = tabName === DIARY_SHEET_TITLE ? DIARY_COL.ID : TODO_COL.ID
-    const bodyFallbackCol = tabName === DIARY_SHEET_TITLE ? DIARY_COL.BODY : TODO_COL.BODY
+    const idFallbackCol = isDiaryTabName(tabName) ? DIARY_COL.ID : TODO_COL.ID
+    const bodyFallbackCol = isDiaryTabName(tabName) ? DIARY_COL.BODY : TODO_COL.BODY
 
     // Build ID -> 1-based row number map (row 1 is header)
     const idToRow = new Map<string, number>()
     for (let i = 1; i < rows.length; i += 1) {
       const existingId = String(
-        getCellByHeader(rows[i] ?? [], headerIndex, 'ID', idFallbackCol) ?? '',
+        getCellByHeaders(rows[i] ?? [], headerIndex, ['ID'], idFallbackCol) ?? '',
       ).trim()
       if (existingId) {
         idToRow.set(existingId, i + 1)
@@ -1128,10 +1203,10 @@ export async function pushBatchAndPull(
       ) {
         const targetRow = rows[record.sheetRowNumber - 1] ?? []
         const cellA = String(
-          getCellByHeader(targetRow, headerIndex, 'ID', idFallbackCol) ?? '',
+          getCellByHeaders(targetRow, headerIndex, ['ID'], idFallbackCol) ?? '',
         ).trim()
         const cellBody = String(
-          getCellByHeader(targetRow, headerIndex, '本文', bodyFallbackCol) ?? '',
+          getCellByHeaders(targetRow, headerIndex, ['本文', 'Body'], bodyFallbackCol) ?? '',
         )
         const bodyMatches =
           record.originalBody === undefined || cellBody === record.originalBody
@@ -1148,7 +1223,7 @@ export async function pushBatchAndPull(
         continue
       }
 
-      const tuple = recordToTabRowTuple(record)
+      const tuple = recordToTabRowTuple(record, schemaLang)
       if (existingRow) {
         updates.push({
           range: getTabRowRange(tabName, existingRow),

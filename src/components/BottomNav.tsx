@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nContext'
 import type { TabId } from '../types/sheetlog'
 
 interface BottomNavProps {
@@ -74,22 +75,23 @@ function NavIcon({ id, active }: { id: TabId; active: boolean }) {
   }
 }
 
-const ITEMS: Array<{ id: TabId; label: string }> = [
-  { id: 'home', label: 'Home' },
-  { id: 'diary', label: '日記' },
-  { id: 'todo', label: 'ToDo' },
-  { id: 'settings', label: '設定' },
-]
-
 export function BottomNav({
   activeTab,
   onSelectTab,
   incompleteTodoCount,
   embedded = false,
 }: BottomNavProps) {
+  const { lang, t } = useI18n()
+  const items: Array<{ id: TabId; label: string }> = [
+    { id: 'home', label: t.nav.home },
+    { id: 'diary', label: t.nav.diary },
+    { id: 'todo', label: t.nav.todo },
+    { id: 'settings', label: t.nav.settings },
+  ]
+
   return (
     <nav
-      aria-label="モバイルナビゲーション"
+      aria-label={lang === 'en' ? 'Mobile navigation' : 'モバイルナビゲーション'}
       className={
         embedded
           ? 'border-t border-[#E6E3DA] bg-[#F7F6F2]/95 backdrop-blur-sm'
@@ -97,7 +99,7 @@ export function BottomNav({
       }
     >
       <div className="mx-auto grid h-[58px] max-w-[600px] grid-cols-4">
-        {ITEMS.map((item) => {
+        {items.map((item) => {
           const active = activeTab === item.id
           return (
             <button
@@ -113,7 +115,7 @@ export function BottomNav({
                 {item.id === 'todo' && incompleteTodoCount > 0 && (
                   <span
                     className="absolute -right-2 -top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#5B7B6F] px-1 text-[9px] font-medium text-white"
-                    aria-label={`未完了 ${incompleteTodoCount}件`}
+                    aria-label={t.todo.incompleteCount(incompleteTodoCount)}
                   >
                     {incompleteTodoCount > 9 ? '9+' : incompleteTodoCount}
                   </span>

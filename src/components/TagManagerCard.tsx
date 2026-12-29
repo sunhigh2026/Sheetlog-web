@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useI18n } from '../i18n/I18nContext'
 import { cleanTagName } from '../utils/tags'
 
 interface TagManagerCardProps {
@@ -20,6 +21,7 @@ export function TagManagerCard({
   onReorderTags,
   onDeleteTag,
 }: TagManagerCardProps) {
+  const { lang, t } = useI18n()
   const [newTag, setNewTag] = useState('')
   const [addError, setAddError] = useState<string | null>(null)
   const [editingTag, setEditingTag] = useState<string | null>(null)
@@ -34,7 +36,9 @@ export function TagManagerCard({
     if (!cleaned) return
     const added = onAddTag(cleaned)
     if (!added) {
-      setAddError(`「#${cleaned}」はすでに登録されています`)
+      setAddError(
+        lang === 'en' ? `"#${cleaned}" already exists` : `「#${cleaned}」はすでに登録されています`,
+      )
       return
     }
     setAddError(null)
@@ -87,13 +91,17 @@ export function TagManagerCard({
   const topSet = new Set(topTags)
 
   return (
-    <section className="paper-card px-5 py-5" aria-label="タグ管理">
+    <section className="paper-card px-5 py-5" aria-label={t.tags.title}>
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[13px] font-medium text-[#232220]">タグ管理</h2>
-        <span className="text-[11.5px] tabular-nums text-[#A5A29A]">{tags.length}件</span>
+        <h2 className="text-[13px] font-medium text-[#232220]">{t.tags.title}</h2>
+        <span className="text-[11.5px] tabular-nums text-[#A5A29A]">
+          {lang === 'en' ? `${tags.length}` : `${tags.length}件`}
+        </span>
       </div>
       <p className="mt-1.5 text-[12px] leading-[1.65] text-[#8A877F]">
-        トップ画面にはよく使う上位5件がボタンで表示され、同率の場合はここで設定した並び順が優先されます。その他のタグは入力時に候補として提案されます。
+        {lang === 'en'
+          ? 'Your top 5 most-used tags appear as quick buttons on Home (ties use this order). Other tags appear as suggestions when typing.'
+          : 'トップ画面にはよく使う上位5件がボタンで表示され、同率の場合はここで設定した並び順が優先されます。その他のタグは入力時に候補として提案されます。'}
       </p>
 
       {/* Add new tag */}
@@ -113,8 +121,8 @@ export function TagManagerCard({
               if (addError) setAddError(null)
             }}
             maxLength={20}
-            placeholder="新しいタグを追加…"
-            aria-label="新しいタグ名"
+            placeholder={t.tags.placeholder}
+            aria-label={t.tags.placeholder}
             aria-invalid={Boolean(addError)}
             className="h-9 w-full rounded-[10px] border border-[#E6E3DA] bg-[#FAF9F5] pr-3 pl-6 text-[13px] text-[#232220] placeholder:text-[#B0ADA5] transition-colors focus:border-[#5B7B6F] focus:bg-white focus:outline-none"
           />
@@ -124,7 +132,7 @@ export function TagManagerCard({
           disabled={!cleanTagName(newTag)}
           className="h-9 shrink-0 rounded-[10px] bg-[#232220] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#353431] disabled:bg-[#E9E7E0] disabled:text-[#ABA8A0]"
         >
-          追加
+          {t.tags.add}
         </button>
       </form>
       {addError && (
@@ -135,9 +143,7 @@ export function TagManagerCard({
 
       {/* Managed tag list */}
       {tags.length === 0 ? (
-        <p className="mt-4 py-4 text-center text-[12.5px] text-[#9A978F]">
-          タグはまだ登録されていません
-        </p>
+        <p className="mt-4 py-4 text-center text-[12.5px] text-[#9A978F]">{t.tags.empty}</p>
       ) : (
         <ul className="mt-3.5 divide-y divide-[#F0EEE7] border-t border-[#F0EEE7]">
           {tags.map((tag, idx) => {
@@ -203,7 +209,7 @@ export function TagManagerCard({
                             }
                           }}
                           maxLength={20}
-                          aria-label={`${tag} の新しいタグ名`}
+                          aria-label={lang === 'en' ? `New name for ${tag}` : `${tag} の新しいタグ名`}
                           autoFocus
                           className="h-8 w-full rounded-lg border border-[#5B7B6F] bg-white pr-2.5 pl-5.5 text-[13px] text-[#232220] focus:outline-none"
                         />
@@ -214,27 +220,30 @@ export function TagManagerCard({
                         disabled={!cleanedEditDraft}
                         className="h-8 rounded-lg bg-[#232220] px-2.5 text-[12px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
                       >
-                        {willMerge ? '統合' : '保存'}
+                        {willMerge ? (lang === 'en' ? 'Merge' : '統合') : t.common.save}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingTag(null)}
                         className="h-8 rounded-lg px-2 text-[12px] text-[#78756E] hover:bg-[#F4F2EC]"
                       >
-                        中止
+                        {t.common.cancel}
                       </button>
                     </div>
                     {willMerge && (
                       <p className="px-0.5 text-[11.5px] text-[#8E5332]">
-                        既存の #{cleanedEditDraft} に統合されます
+                        {lang === 'en'
+                          ? `Will merge into existing #${cleanedEditDraft}`
+                          : `既存の #${cleanedEditDraft} に統合されます`}
                       </p>
                     )}
                   </div>
                 ) : isDeleting ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#ECD7C9] bg-[#FDF6F0] px-3 py-2 text-[12px] text-[#8E5332]">
                     <span>
-                      「#{tag}」を削除しますか？
-                      {count > 0 && `（読み込み済みの${count}件の記録からも外れます）`}
+                      {lang === 'en'
+                        ? `Delete "#${tag}"?${count > 0 ? ` (Removes from ${count} loaded ${count === 1 ? 'entry' : 'entries'})` : ''}`
+                        : `「#${tag}」を削除しますか？${count > 0 ? `（読み込み済みの${count}件の記録からも外れます）` : ''}`}
                     </span>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <button
@@ -242,7 +251,7 @@ export function TagManagerCard({
                         onClick={() => setDeletingTag(null)}
                         className="rounded-md px-2 py-1 text-[#78756E] hover:bg-white/80"
                       >
-                        中止
+                        {t.common.cancel}
                       </button>
                       <button
                         type="button"
@@ -252,7 +261,7 @@ export function TagManagerCard({
                         }}
                         className="rounded-md bg-[#B85D4B] px-2.5 py-1 font-medium text-white hover:bg-[#A04E3E]"
                       >
-                        削除する
+                        {t.common.delete}
                       </button>
                     </div>
                   </div>
@@ -262,7 +271,11 @@ export function TagManagerCard({
                       {/* Subtle drag grip (desktop pointer only; mobile uses up/down buttons) */}
                       <span
                         className="hidden cursor-grab text-[#CFCBC1] active:cursor-grabbing sm:inline-flex"
-                        title="ドラッグまたは上下ボタンで並び替え"
+                        title={
+                          lang === 'en'
+                            ? 'Drag or use arrow buttons to reorder'
+                            : 'ドラッグまたは上下ボタンで並び替え'
+                        }
                         aria-hidden="true"
                       >
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
@@ -279,13 +292,13 @@ export function TagManagerCard({
 
                       {count > 0 && (
                         <span className="shrink-0 text-[11px] tabular-nums text-[#A5A29A]">
-                          {count}件
+                          {lang === 'en' ? count : `${count}件`}
                         </span>
                       )}
 
                       {isTop && (
                         <span className="shrink-0 rounded-full bg-[#EEF3F1] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[#5B7B6F]">
-                          上位表示
+                          {lang === 'en' ? 'Pinned' : '上位表示'}
                         </span>
                       )}
                     </div>
@@ -295,8 +308,8 @@ export function TagManagerCard({
                         type="button"
                         onClick={() => moveTag(idx, -1)}
                         disabled={idx === 0}
-                        aria-label={`#${tag} を上へ移動`}
-                        title="上へ移動"
+                        aria-label={lang === 'en' ? `Move #${tag} up` : `#${tag} を上へ移動`}
+                        title={lang === 'en' ? 'Move up' : '上へ移動'}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-[#8A877F] transition-colors hover:bg-[#F4F2EC] hover:text-[#232220] disabled:opacity-30 disabled:hover:bg-transparent"
                       >
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -307,8 +320,8 @@ export function TagManagerCard({
                         type="button"
                         onClick={() => moveTag(idx, 1)}
                         disabled={idx === tags.length - 1}
-                        aria-label={`#${tag} を下へ移動`}
-                        title="下へ移動"
+                        aria-label={lang === 'en' ? `Move #${tag} down` : `#${tag} を下へ移動`}
+                        title={lang === 'en' ? 'Move down' : '下へ移動'}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-[#8A877F] transition-colors hover:bg-[#F4F2EC] hover:text-[#232220] disabled:opacity-30 disabled:hover:bg-transparent"
                       >
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -318,8 +331,8 @@ export function TagManagerCard({
                       <button
                         type="button"
                         onClick={() => startEdit(tag)}
-                        aria-label={`#${tag} の名前を編集`}
-                        title="名前を編集"
+                        aria-label={lang === 'en' ? `Rename #${tag}` : `#${tag} の名前を編集`}
+                        title={lang === 'en' ? 'Rename' : '名前を編集'}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-[#8A877F] transition-colors hover:bg-[#F4F2EC] hover:text-[#232220]"
                       >
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -333,8 +346,8 @@ export function TagManagerCard({
                           setEditingTag(null)
                           setDeletingTag(tag)
                         }}
-                        aria-label={`#${tag} を削除`}
-                        title="削除"
+                        aria-label={t.tags.removeAria(`#${tag}`)}
+                        title={t.common.delete}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-[#A5A29A] transition-colors hover:bg-[#FDF6F3] hover:text-[#B85D4B]"
                       >
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

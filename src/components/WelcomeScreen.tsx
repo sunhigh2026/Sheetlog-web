@@ -1,7 +1,9 @@
 import type { AppRoute } from '../hooks/usePathname'
+import { useI18n } from '../i18n/I18nContext'
 import type { SyncError } from '../types/sheetlog'
 import { SHOW_OAUTH_UNVERIFIED_NOTICE } from '../config'
 import { BrandMark } from './BrandMark'
+import { LanguageToggle } from './LanguageToggle'
 
 interface WelcomeScreenProps {
   authNotice: string | null
@@ -50,6 +52,7 @@ export function WelcomeScreen({
   onStartGuest,
   onNavigate,
 }: WelcomeScreenProps) {
+  const { lang, t } = useI18n()
   const go = (route: AppRoute) => (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault()
     onNavigate(route)
@@ -57,7 +60,11 @@ export function WelcomeScreen({
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-[#FAF9F5] px-4 py-5 text-[#1F2421] sm:py-8">
-      <main className="w-full max-w-[460px] rounded-[24px] border border-[#E6E2D8] bg-white px-6 py-6 shadow-[0_8px_30px_rgba(31,36,33,0.05)] sm:px-8 sm:py-7">
+      <main className="relative w-full max-w-[460px] rounded-[24px] border border-[#E6E2D8] bg-white px-6 py-6 shadow-[0_8px_30px_rgba(31,36,33,0.05)] sm:px-8 sm:py-7">
+        <div className="mb-3 flex justify-end">
+          <LanguageToggle compact />
+        </div>
+
         {/* Notices for cancelled login / config errors */}
         {authNotice && (
           <div
@@ -69,7 +76,7 @@ export function WelcomeScreen({
               type="button"
               onClick={onClearAuthNotice}
               className="shrink-0 text-[#8A8E88] hover:text-[#1F2421]"
-              aria-label="閉じる"
+              aria-label={t.common.close}
             >
               ✕
             </button>
@@ -86,7 +93,7 @@ export function WelcomeScreen({
               type="button"
               onClick={onClearSyncError}
               className="shrink-0 text-[#BE123C] hover:text-[#881337]"
-              aria-label="閉じる"
+              aria-label={t.common.close}
             >
               ✕
             </button>
@@ -102,10 +109,8 @@ export function WelcomeScreen({
         </div>
 
         {/* Heading */}
-        <h1 className="mt-5 text-center text-[20px] font-bold leading-[1.35] tracking-tight text-[#1F2421] sm:text-[22px]">
-          日記もToDoもすべて、
-          <br />
-          あなたのGoogleドライブへ。
+        <h1 className="mt-5 whitespace-pre-line text-center text-[20px] font-bold leading-[1.35] tracking-tight text-[#1F2421] sm:text-[22px]">
+          {t.welcome.tagline}
         </h1>
 
         {/* 3 concise reassurance points */}
@@ -121,9 +126,9 @@ export function WelcomeScreen({
               </svg>
             </span>
             <span className="text-[12.5px] font-bold leading-[1.5] text-[#1F2421]">
-              保存先は自分のGoogleドライブのみ
+              {lang === 'en' ? 'Saved only to your Google Drive' : '保存先は自分のGoogleドライブのみ'}
               <span className="block text-[11.5px] font-normal text-[#555C57]">
-                開発者のサーバーには保存しません
+                {lang === 'en' ? 'Nothing is stored on our servers' : '開発者のサーバーには保存しません'}
               </span>
             </span>
           </li>
@@ -139,9 +144,9 @@ export function WelcomeScreen({
               </svg>
             </span>
             <span className="text-[12.5px] font-bold leading-[1.5] text-[#1F2421]">
-              専用シートだけを使う最小権限
+              {lang === 'en' ? 'Minimal Drive permission' : '専用シートだけを使う最小権限'}
               <span className="block text-[11.5px] font-normal text-[#555C57]">
-                ドライブ内の他のファイルは一切見ません
+                {lang === 'en' ? 'Other files in your Drive stay invisible' : 'ドライブ内の他のファイルは一切見ません'}
               </span>
             </span>
           </li>
@@ -159,7 +164,9 @@ export function WelcomeScreen({
               </svg>
             </span>
             <span className="self-center text-[12.5px] font-bold leading-[1.5] text-[#1F2421]">
-              PC・iPhone・Androidどこからでも自動同期
+              {lang === 'en'
+                ? 'Auto-syncs across desktop, iPhone & Android'
+                : 'PC・iPhone・Androidどこからでも自動同期'}
             </span>
           </li>
         </ul>
@@ -172,29 +179,24 @@ export function WelcomeScreen({
             className="flex h-12 w-full items-center justify-center gap-2.5 rounded-[12px] bg-[#1D6F42] px-4 text-[14.5px] font-semibold text-white shadow-sm transition-colors hover:bg-[#165934] active:translate-y-[1px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/50 focus-visible:ring-offset-2"
           >
             <GoogleGIcon />
-            <span>Googleでログインして始める</span>
+            <span>{t.welcome.googleCta}</span>
           </button>
 
           <p className="px-1 text-center text-[11.5px] leading-[1.55] text-[#555C57]">
-            ※Logpiaが作った日記ファイルだけを使います。あなたの写真や他の書類は一切見えません。
+            {t.welcome.privacyNote}
           </p>
 
           {SHOW_OAUTH_UNVERIFIED_NOTICE && (
             <details className="rounded-xl border border-[#EAE5DA] bg-[#FAF9F5] px-3 py-2 text-[11.5px] leading-[1.6] text-[#555C57]">
               <summary className="cursor-pointer select-none font-medium text-[#1F2421]">
-                初回ログイン時に「確認されていません」と出たときは？
+                {t.welcome.oauthNoticeTitle}
               </summary>
               <div className="mt-2 space-y-1.5 border-t border-[#EAE5DA] pt-2">
-                <p className="font-medium text-[#1F2421]">
-                  初回だけ「このアプリはGoogleで確認されていません」と出ることがあります
-                </p>
-                <p>
-                  現在Googleの確認手続き中のため表示されますが、安全にご利用いただけます。
-                </p>
+                <p>{t.welcome.oauthNoticeReason}</p>
                 <ol className="list-decimal space-y-0.5 pl-4">
-                  <li>画面左下の<strong>「詳細」</strong>をクリック</li>
-                  <li>一番下の<strong>「Logpia（安全ではないページ）に移動」</strong>をクリック</li>
-                  <li>次の画面で<strong>「続行」</strong>を押すとログイン完了です</li>
+                  {t.welcome.oauthNoticeSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
                 </ol>
               </div>
             </details>
@@ -206,24 +208,24 @@ export function WelcomeScreen({
             onClick={onStartGuest}
             className="flex h-11 w-full items-center justify-center rounded-[12px] border border-[#DDD7C9] bg-white px-4 text-[13.5px] font-medium text-[#1F2421] transition-colors hover:bg-[#F2EFE9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/40 focus-visible:ring-offset-1"
           >
-            ログインせずにお試しする
+            {t.welcome.trialCta}
           </button>
 
           <p className="px-1 text-center text-[11.5px] leading-[1.55] text-[#555C57]">
-            ※お試し中はブラウザ内に一時保存されます。ブラウザの履歴やデータを消すと記録も消えるため、長く残したいときはGoogle連携がおすすめです。
+            {t.welcome.trialNote}
           </p>
         </div>
 
         {/* Tiny legal & top links */}
         <footer className="mt-5 flex items-center justify-center gap-5 border-t border-[#EAE5DA] pt-4 text-[11.5px] text-[#8A8E88]">
           <a href="/privacy" onClick={go('/privacy')} className="hover:text-[#1F2421]">
-            プライバシーポリシー
+            {t.welcome.privacyLink}
           </a>
           <a href="/terms" onClick={go('/terms')} className="hover:text-[#1F2421]">
-            利用規約
+            {t.welcome.termsLink}
           </a>
           <a href="/" onClick={go('/')} className="hover:text-[#1F2421]">
-            トップへ戻る
+            {t.welcome.backToLp}
           </a>
         </footer>
       </main>

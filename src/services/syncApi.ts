@@ -242,6 +242,7 @@ export async function pushBatchToServer(
   year: number,
   changes: SyncRecord[],
   includePrevYearTodos = false,
+  lang: 'ja' | 'en' = 'ja',
 ): Promise<PullYearPayload> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new SyncApiError(
@@ -257,7 +258,7 @@ export async function pushBatchToServer(
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ year, changes, includePrevYearTodos }),
+      body: JSON.stringify({ year, changes, includePrevYearTodos, lang }),
     })
   } catch {
     throw new SyncApiError(

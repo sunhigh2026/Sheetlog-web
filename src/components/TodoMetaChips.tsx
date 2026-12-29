@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useI18n } from '../i18n/I18nContext'
 import { PRIORITY_OPTIONS, type TodoPriority } from '../types/sheetlog'
 import {
   addDays,
@@ -15,6 +16,14 @@ import {
 } from '../utils/date'
 import { DialDrumFrame, DialWheel, type DialOption } from './DialWheel'
 
+function localizeDueLabel(rawLabel: string, lang: 'ja' | 'en'): string {
+  if (lang === 'ja') return rawLabel
+  return rawLabel
+    .replace('期限超過', 'Overdue')
+    .replace('今日', 'Today')
+    .replace('明日', 'Tomorrow')
+}
+
 interface DueDateChipProps {
   value: string | null | undefined
   onChange: (next: string | null) => void
@@ -22,16 +31,13 @@ interface DueDateChipProps {
   popoverDirection?: 'down' | 'up'
 }
 
-/**
- * 1-tap inline due-date selector (`今日` / `明日` / `今週末` / custom dial `日付`).
- * Tapping an already-active preset clears the due date in a single tap.
- */
 export function DueDateChip({
   value,
   onChange,
   today: todayProp,
   popoverDirection = 'down',
 }: DueDateChipProps) {
+  const { lang, t } = useI18n()
   const today = todayProp || getTodayDateString()
   const [dialOpen, setDialOpen] = useState(false)
   const [draftDate, setDraftDate] = useState<string>(() => value || today)
@@ -42,11 +48,18 @@ export function DueDateChip({
   const rawWeekend = getWeekendDateString(today)
   const weekendTarget =
     rawWeekend === today || rawWeekend === tomorrow ? addDays(rawWeekend, 7) : rawWeekend
-  const weekendLabel = rawWeekend === today || rawWeekend === tomorrow ? '来週末' : '今週末'
+  const weekendLabel =
+    rawWeekend === today || rawWeekend === tomorrow
+      ? lang === 'en'
+        ? 'Next wknd'
+        : '来週末'
+      : lang === 'en'
+        ? 'Weekend'
+        : '今週末'
 
   const presets = [
-    { label: '今日', date: today },
-    { label: '明日', date: tomorrow },
+    { label: t.common.today, date: today },
+    { label: t.common.tomorrow, date: tomorrow },
     { label: weekendLabel, date: weekendTarget },
   ]
 
@@ -116,8 +129,12 @@ export function DueDateChip({
   }
 
   return (
-    <div className="relative flex flex-wrap items-center gap-1.5" role="group" aria-label="期限">
-      <span className="w-9 shrink-0 text-[11px] text-[#8A877F]">期限</span>
+    <div
+      className="relative flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label={t.composer.dueDate}
+    >
+      <span className="w-10 shrink-0 text-[11px] text-[#8A877F]">{t.composer.dueDate}</span>
 
       {presets.map((preset) => {
         const active = value === preset.date
@@ -131,7 +148,7 @@ export function DueDateChip({
               onChange(active ? null : preset.date)
               setDialOpen(false)
             }}
-            title={`${preset.label}（${formatShortDate(preset.date)}）`}
+            title={`${preset.label} (${formatShortDate(preset.date)})`}
             className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 ${
               active
                 ? isUrgent
@@ -177,7 +194,11 @@ export function DueDateChip({
             <path d="M8 3.5V6.5M16 3.5V6.5M3.5 10h17" />
           </svg>
           <span className="tabular-nums">
-            {isCustomDate && customFormatted ? customFormatted.label : '日付'}
+            {isCustomDate && customFormatted
+              ? localizeDueLabel(customFormatted.label, lang)
+              : lang === 'en'
+                ? 'Date'
+                : '日付'}
           </span>
         </button>
 
@@ -188,7 +209,7 @@ export function DueDateChip({
               onChange(null)
               setDialOpen(false)
             }}
-            aria-label="期限をクリア"
+            aria-label={t.composer.clearDate}
             className="ml-1 flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-[#A5A29A] transition-colors hover:bg-[#F3F1EB] hover:text-[#232220]"
           >
             ✕
@@ -200,33 +221,33 @@ export function DueDateChip({
         <div
           ref={menuRef}
           role="dialog"
-          aria-label="期限の日付をダイヤルで選択"
+          aria-label={t.composer.dueDate}
           className={`popover-enter absolute left-0 z-50 w-[248px] max-w-full rounded-[14px] border border-[#E6E3DA] bg-white p-3 shadow-[0_10px_28px_rgba(35,34,32,0.1)] ${
             popoverDirection === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
           }`}
         >
           <div className="grid grid-cols-[1.35fr_0.9fr_0.9fr] pb-1 text-center text-[10px] tracking-[0.04em] text-[#A5A29A]">
-            <span>年</span>
-            <span>月</span>
-            <span>日</span>
+            <span>{t.dateTimePopover.year}</span>
+            <span>{t.dateTimePopover.month}</span>
+            <span>{t.dateTimePopover.day}</span>
           </div>
 
           <DialDrumFrame>
             <div className="grid grid-cols-[1.35fr_0.9fr_0.9fr] items-center">
               <DialWheel
-                ariaLabel="期限の年"
+                ariaLabel={t.dateTimePopover.year}
                 options={yearOptions}
                 value={year}
                 onChange={(nextYear) => updateDateParts(nextYear, month, day)}
               />
               <DialWheel
-                ariaLabel="期限の月"
+                ariaLabel={t.dateTimePopover.month}
                 options={DIAL_MONTH_OPTIONS}
                 value={month}
                 onChange={(nextMonth) => updateDateParts(year, nextMonth, day)}
               />
               <DialWheel
-                ariaLabel="期限の日"
+                ariaLabel={t.dateTimePopover.day}
                 options={dayOptions}
                 value={Math.min(day, dayOptions.length)}
                 onChange={(nextDay) => updateDateParts(year, month, nextDay)}
@@ -243,10 +264,12 @@ export function DueDateChip({
               }}
               className="rounded-lg px-2 py-1 text-[11.5px] text-[#8A877F] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
             >
-              なし
+              {t.common.none}
             </button>
             <span className="text-[11.5px] tabular-nums text-[#78756E]">
-              {formatSlashDate(activeDateForDial)}（{getJapaneseWeekday(activeDateForDial)}）
+              {lang === 'en'
+                ? formatSlashDate(activeDateForDial)
+                : `${formatSlashDate(activeDateForDial)}（${getJapaneseWeekday(activeDateForDial)}）`}
             </span>
             <button
               type="button"
@@ -256,7 +279,7 @@ export function DueDateChip({
               }}
               className="rounded-lg bg-[#232220] px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-[#353431]"
             >
-              完了
+              {t.dateTimePopover.apply}
             </button>
           </div>
         </div>
@@ -270,14 +293,15 @@ interface PriorityChipProps {
   onChange: (next: TodoPriority | null) => void
 }
 
-/**
- * 1-tap inline priority buttons (`高` / `中` / `低`).
- * Tapping an active button clears priority back to `null`.
- */
 export function PriorityChip({ value, onChange }: PriorityChipProps) {
+  const { t } = useI18n()
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="優先度">
-      <span className="w-9 shrink-0 text-[11px] text-[#8A877F]">優先度</span>
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label={t.composer.priority}
+    >
+      <span className="w-10 shrink-0 text-[11px] text-[#8A877F]">{t.composer.priority}</span>
       {PRIORITY_OPTIONS.map((opt) => {
         const active = value === opt.value
         return (
@@ -306,7 +330,7 @@ export function PriorityChip({ value, onChange }: PriorityChipProps) {
               style={{ backgroundColor: opt.color }}
               aria-hidden="true"
             />
-            <span>{opt.label}</span>
+            <span>{t.priorities[opt.value]}</span>
           </button>
         )
       })}

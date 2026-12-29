@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { DueDateChip, PriorityChip } from '../components/TodoMetaChips'
 import { TodoRow } from '../components/TodoRow'
+import { useI18n } from '../i18n/I18nContext'
 import type { TodoItem, TodoPriority, TodoSortKey } from '../types/sheetlog'
 import { getNowDateTime, sortTodoItems } from '../utils/date'
 
@@ -20,12 +21,6 @@ interface TodoViewProps {
   onDeleteTodo: (id: string) => void
 }
 
-const SORT_OPTIONS: Array<{ key: TodoSortKey; label: string }> = [
-  { key: 'due', label: '期限順' },
-  { key: 'priority', label: '優先度順' },
-  { key: 'created', label: '作成順' },
-]
-
 export function TodoView({
   today,
   todos,
@@ -35,9 +30,16 @@ export function TodoView({
   onEditTodo,
   onDeleteTodo,
 }: TodoViewProps) {
+  const { lang, t } = useI18n()
   const [segment, setSegment] = useState<'incomplete' | 'completed'>('incomplete')
   const [sortKey, setSortKey] = useState<TodoSortKey>('due')
   const [activeTag, setActiveTag] = useState<string | null>(null)
+
+  const sortOptions: Array<{ key: TodoSortKey; label: string }> = [
+    { key: 'due', label: lang === 'en' ? 'Due date' : '期限順' },
+    { key: 'priority', label: lang === 'en' ? 'Priority' : '優先度順' },
+    { key: 'created', label: lang === 'en' ? 'Created' : '作成順' },
+  ]
 
   // Quick-add state
   const [quickText, setQuickText] = useState('')
@@ -47,8 +49,8 @@ export function TodoView({
 
   const usedTags = useMemo(() => {
     const tagSet = new Set<string>()
-    todos.forEach((t) => t.tags.forEach((tag) => tagSet.add(tag)))
-    return availableTags.filter((t) => tagSet.has(t))
+    todos.forEach((item) => item.tags.forEach((tag) => tagSet.add(tag)))
+    return availableTags.filter((tag) => tagSet.has(tag))
   }, [todos, availableTags])
 
   const { incomplete, completed } = useMemo(() => {
@@ -70,8 +72,8 @@ export function TodoView({
   const counts = useMemo(() => {
     let incCount = 0
     let compCount = 0
-    for (const t of todos) {
-      if (t.status === '完了') compCount += 1
+    for (const item of todos) {
+      if (item.status === '完了') compCount += 1
       else incCount += 1
     }
     return { incCount, compCount }
@@ -111,7 +113,7 @@ export function TodoView({
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5">
       <div className="flex items-baseline justify-between px-1">
-        <h1 className="text-[16px] font-medium tracking-[0.03em] text-[#232220]">ToDo</h1>
+        <h1 className="text-[16px] font-medium tracking-[0.03em] text-[#232220]">{t.todo.title}</h1>
       </div>
 
       {/* Quick Add Card */}
@@ -127,8 +129,8 @@ export function TodoView({
                 e.preventDefault()
               }
             }}
-            placeholder="タスクをすぐ追加…"
-            aria-label="タスクをすぐ追加"
+            placeholder={lang === 'en' ? 'Quick add a task…' : 'タスクをすぐ追加…'}
+            aria-label={lang === 'en' ? 'Quick add a task' : 'タスクをすぐ追加'}
             className="min-w-0 flex-1 border-0 bg-transparent py-1 text-[14.5px] text-[#232220] placeholder:text-[#B0ADA5] focus:outline-none"
           />
           <button
@@ -136,7 +138,7 @@ export function TodoView({
             disabled={!quickText.trim() || adding}
             className="h-8 shrink-0 rounded-[10px] bg-[#232220] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#353431] disabled:bg-[#E9E7E0] disabled:text-[#ABA8A0]"
           >
-            追加
+            {lang === 'en' ? 'Add' : '追加'}
           </button>
         </div>
 
@@ -150,7 +152,7 @@ export function TodoView({
       <div className="space-y-3">
         <div
           role="tablist"
-          aria-label="ToDo表示切替"
+          aria-label={lang === 'en' ? 'ToDo view' : 'ToDo表示切替'}
           className="relative grid h-9 grid-cols-2 rounded-[10px] bg-[#ECEAE2]/75 p-[3px]"
         >
           <div
@@ -171,7 +173,7 @@ export function TodoView({
                 : 'text-[#8A877F] hover:text-[#232220]'
             }`}
           >
-            未完了（{counts.incCount}）
+            {lang === 'en' ? `Open (${counts.incCount})` : `未完了（${counts.incCount}）`}
           </button>
           <button
             type="button"
@@ -184,13 +186,13 @@ export function TodoView({
                 : 'text-[#8A877F] hover:text-[#232220]'
             }`}
           >
-            完了済み（{counts.compCount}）
+            {t.todo.completedHeading(counts.compCount)}
           </button>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5" role="group" aria-label="並び替え">
-            {SORT_OPTIONS.map((opt) => {
+          <div className="flex items-center gap-1.5" role="group" aria-label={lang === 'en' ? 'Sort' : '並び替え'}>
+            {sortOptions.map((opt) => {
               const active = sortKey === opt.key
               return (
                 <button
@@ -222,7 +224,7 @@ export function TodoView({
                   : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1]'
               }`}
             >
-              すべて
+              {lang === 'en' ? 'All' : 'すべて'}
             </button>
             {usedTags.map((tag) => {
               const selected = activeTag === tag
@@ -250,11 +252,17 @@ export function TodoView({
         <p className="py-10 text-center text-[13.5px] text-[#9A978F]">
           {segment === 'incomplete'
             ? activeTag
-              ? `#${activeTag} の未完了タスクはありません`
-              : '未完了のToDoはありません'
+              ? lang === 'en'
+                ? `No open tasks for #${activeTag}`
+                : `#${activeTag} の未完了タスクはありません`
+              : t.todo.emptyIncomplete
             : activeTag
-              ? `#${activeTag} の完了済みタスクはありません`
-              : '完了済みのToDoはまだありません'}
+              ? lang === 'en'
+                ? `No completed tasks for #${activeTag}`
+                : `#${activeTag} の完了済みタスクはありません`
+              : lang === 'en'
+                ? 'No completed ToDos yet'
+                : '完了済みのToDoはまだありません'}
         </p>
       ) : (
         <div className="space-y-3">
@@ -278,7 +286,7 @@ export function TodoView({
                 onClick={() => setCompletedLimit((n) => n + COMPLETED_PAGE_SIZE)}
                 className="inline-flex h-9 items-center rounded-full border border-[#E6E3DA] bg-white px-4 text-[12.5px] font-medium text-[#555C57] transition-colors hover:border-[#CFCBC1] hover:text-[#232220]"
               >
-                さらに表示（残り {remainingCompleted}件）
+                {t.todo.showMoreCompleted(remainingCompleted)}
               </button>
             </div>
           )}

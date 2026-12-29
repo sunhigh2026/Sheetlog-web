@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
+import { useI18n } from '../i18n/I18nContext'
 import {
   MOOD_LIST,
   type ComposeMode,
@@ -47,6 +48,7 @@ export function ComposerCard({
   onSubmitDiary,
   onSubmitTodo,
 }: ComposerCardProps) {
+  const { lang, t } = useI18n()
   const tagListboxId = useId()
   const [mode, setMode] = useState<ComposeMode>(initialMode)
   const [date, setDate] = useState<string>(() => initialDate || getNowDateTime().date)
@@ -244,7 +246,7 @@ export function ComposerCard({
           tags: selectedTags,
           body: trimmed,
         })
-        setJustSavedLabel('記録しました')
+        setJustSavedLabel(t.home.savedDiary)
       } else {
         await onSubmitTodo({
           createdAt: `${effective.date} ${effective.time}`,
@@ -253,7 +255,7 @@ export function ComposerCard({
           tags: selectedTags,
           content: trimmed,
         })
-        setJustSavedLabel('ToDoを追加しました')
+        setJustSavedLabel(t.home.savedTodo)
       }
 
       setBody('')
@@ -296,7 +298,7 @@ export function ComposerCard({
     typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
   return (
-    <section aria-label="記録入力" className="paper-card px-5 pt-4 pb-5">
+    <section aria-label={lang === 'en' ? 'Entry composer' : '記録入力'} className="paper-card px-5 pt-4 pb-5">
       {/* Top Row: Calendar + YYYY/MM/DD HH:mm ∨ (single-screen dial popover) + pill '今' button */}
       <div className="flex items-center justify-between gap-2 border-b border-[#F0EEE7] pb-3">
         <div className="relative">
@@ -307,7 +309,7 @@ export function ComposerCard({
             aria-expanded={datePopoverOpen}
             aria-haspopup="dialog"
             className="inline-flex items-center gap-1.5 rounded-lg py-0.5 text-[13.5px] font-medium text-[#5B5852] transition-colors hover:text-[#232220] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
-            title="タップして日時を変更"
+            title={lang === 'en' ? 'Tap to change date & time' : 'タップして日時を変更'}
           >
             <svg
               width="15"
@@ -374,7 +376,7 @@ export function ComposerCard({
                 : 'bg-[#EFEDE7] text-[#78756E] hover:bg-[#E6E3DB] hover:text-[#232220]'
             }`}
           >
-            今
+            {t.common.now}
           </button>
         </div>
       </div>
@@ -390,9 +392,7 @@ export function ComposerCard({
           rows={3}
           maxLength={10000}
           placeholder={
-            mode === 'diary'
-              ? 'いま思いついたことを書く…'
-              : 'やることを書く…'
+            mode === 'diary' ? t.composer.diaryPlaceholder : t.composer.todoPlaceholder
           }
           className="w-full resize-none border-0 bg-transparent px-0 py-1 pr-10 text-[15px] leading-[1.75] text-[#232220] placeholder:text-[#B0ADA5] focus:outline-none"
         />
@@ -401,8 +401,8 @@ export function ComposerCard({
           <button
             type="button"
             onClick={speech.toggle}
-            aria-label={speech.isListening ? '音声入力を停止' : '音声で入力する'}
-            title={speech.isListening ? '音声入力中（タップで停止）' : '音声入力'}
+            aria-label={speech.isListening ? t.composer.voiceStop : t.composer.voiceStart}
+            title={speech.isListening ? t.composer.voiceListening : t.composer.voiceStart}
             className={`absolute right-0 bottom-1.5 flex h-8 w-8 items-center justify-center rounded-full transition-colors focus:outline-none ${
               speech.isListening
                 ? 'voice-pulse bg-[#5B7B6F] text-white'
@@ -432,7 +432,7 @@ export function ComposerCard({
       <div className="mt-2 border-t border-[#F0EEE7] pt-3.5">
         <div
           role="tablist"
-          aria-label="記録モード切替"
+          aria-label={lang === 'en' ? 'Entry mode' : '記録モード切替'}
           className="relative grid h-9 grid-cols-2 rounded-[10px] bg-[#F4F2EC] p-[3px]"
         >
           <div
@@ -451,7 +451,7 @@ export function ComposerCard({
               mode === 'diary' ? 'font-medium text-[#232220]' : 'text-[#8A877F] hover:text-[#232220]'
             }`}
           >
-            日記
+            {t.composer.modeDiary}
           </button>
           <button
             type="button"
@@ -462,7 +462,7 @@ export function ComposerCard({
               mode === 'todo' ? 'font-medium text-[#232220]' : 'text-[#8A877F] hover:text-[#232220]'
             }`}
           >
-            ToDo
+            {t.composer.modeTodo}
           </button>
         </div>
 
@@ -493,7 +493,7 @@ export function ComposerCard({
                 key={tag}
                 type="button"
                 onClick={() => toggleTag(tag)}
-                title={`#${tag} を外す`}
+                title={lang === 'en' ? `Remove #${tag}` : `#${tag} を外す`}
                 className="inline-flex h-7 items-center gap-1 rounded-full border border-[#5B7B6F]/60 bg-[#EEF3F1] px-2.5 text-[12px] font-medium leading-none text-[#3F5C51] transition-colors hover:bg-[#E1ECE8] focus:outline-none"
               >
                 <span>#{tag}</span>
@@ -525,9 +525,9 @@ export function ComposerCard({
                   setActiveSuggestIdx(0)
                 }}
                 onKeyDown={handleTagInputKeyDown}
-                placeholder="タグを入力…"
+                placeholder={lang === 'en' ? 'Add tag…' : 'タグを入力…'}
                 maxLength={20}
-                aria-label="タグを入力または検索"
+                aria-label={lang === 'en' ? 'Type or search tags' : 'タグを入力または検索'}
                 aria-expanded={showSuggestDropdown}
                 aria-controls={tagListboxId}
                 aria-activedescendant={activeOptionId}
@@ -541,7 +541,7 @@ export function ComposerCard({
             <div
               id={tagListboxId}
               role="listbox"
-              aria-label="タグ候補"
+              aria-label={lang === 'en' ? 'Tag suggestions' : 'タグ候補'}
               className="popover-enter absolute left-0 top-full z-40 mt-1.5 max-h-52 w-[240px] max-w-full overflow-y-auto rounded-[12px] border border-[#E6E3DA] bg-white py-1 shadow-[0_10px_28px_rgba(35,34,32,0.1)]"
             >
               {tagSuggestions.map((tag, idx) => {
@@ -564,7 +564,9 @@ export function ComposerCard({
                   >
                     <span>#{tag}</span>
                     {alreadySelected && (
-                      <span className="text-[11px] text-[#5B7B6F]">選択中</span>
+                      <span className="text-[11px] text-[#5B7B6F]">
+                        {lang === 'en' ? 'Selected' : '選択中'}
+                      </span>
                     )}
                   </button>
                 )
@@ -586,7 +588,9 @@ export function ComposerCard({
                       : 'hover:bg-[#FAF9F5]'
                   }`}
                 >
-                  <span>+ 「#{cleanedQuery}」を追加</span>
+                  <span>
+                    {lang === 'en' ? `+ Add "#${cleanedQuery}"` : `+ 「#${cleanedQuery}」を追加`}
+                  </span>
                 </button>
               )}
             </div>
@@ -604,8 +608,8 @@ export function ComposerCard({
 
       {/* Mood selector (Diary mode only, optional toggle) */}
       {mode === 'diary' && (
-        <div className="mt-3.5" role="group" aria-label="気分（任意）">
-          <p className="mb-1.5 text-[11px] text-[#A5A29A]">気分（任意）</p>
+        <div className="mt-3.5" role="group" aria-label={t.moodOptionalLabel}>
+          <p className="mb-1.5 text-[11px] text-[#A5A29A]">{t.moodOptionalLabel}</p>
           <div className="grid grid-cols-5 gap-1">
             {MOOD_LIST.map((m) => {
               const selected = mood === m.level
@@ -630,7 +634,7 @@ export function ComposerCard({
                       selected ? 'font-medium' : 'font-normal'
                     }`}
                   >
-                    {m.label}
+                    {t.moods[m.level]}
                   </span>
                 </button>
               )
@@ -651,11 +655,19 @@ export function ComposerCard({
               : 'cursor-not-allowed bg-[#E9E7E0] text-[#ABA8A0]'
           }`}
         >
-          {isSubmitting ? '記録中…' : '記録する'}
+          {isSubmitting
+            ? lang === 'en'
+              ? 'Saving…'
+              : '記録中…'
+            : mode === 'diary'
+              ? t.composer.submitDiary
+              : t.composer.submitTodo}
         </button>
 
         <p className="mt-1.5 hidden text-right text-[11px] text-[#B5B2AA] lg:block">
-          {isMac ? '⌘ + Enter' : 'Ctrl + Enter'} で記録
+          {lang === 'en'
+            ? `${isMac ? '⌘ + Enter' : 'Ctrl + Enter'} to save`
+            : `${isMac ? '⌘ + Enter' : 'Ctrl + Enter'} で記録`}
         </p>
       </div>
     </section>

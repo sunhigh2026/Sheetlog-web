@@ -1,4 +1,5 @@
-import { getMoodLabel, type MoodLevel } from '../types/sheetlog'
+import { useI18n } from '../i18n/I18nContext'
+import type { MoodLevel } from '../types/sheetlog'
 
 interface MoodIconProps {
   level: MoodLevel
@@ -141,6 +142,7 @@ export function MoodIcon({ level, size = 22, active = false, className = '' }: M
 }
 
 export function MoodBadge({ level, compact = false }: { level: MoodLevel; compact?: boolean }) {
+  const { t } = useI18n()
   const isBest = level === 5
   return (
     <span
@@ -151,7 +153,7 @@ export function MoodBadge({ level, compact = false }: { level: MoodLevel; compac
       }`}
     >
       <MoodIcon level={level} size={compact ? 14 : 15} active={isBest} />
-      {!compact && <span>{getMoodLabel(level)}</span>}
+      {!compact && <span>{t.moods[level]}</span>}
     </span>
   )
 }

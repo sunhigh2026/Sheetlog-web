@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { ComposerCard } from '../components/ComposerCard'
 import { DiaryCard } from '../components/DiaryCard'
 import { TodoRow } from '../components/TodoRow'
+import { useI18n } from '../i18n/I18nContext'
 import type {
   DiaryEntry,
   MoodLevel,
@@ -70,15 +71,31 @@ export function HomeView({
   onOpenTodoTab,
   onOpenDiaryTab,
 }: HomeViewProps) {
+  const { lang, t } = useI18n()
   const todayTodos = useMemo(() => selectTodayTodos(todos, today), [todos, today])
   const todayDiary = useMemo(
     () => diary.filter((entry) => !entry.dateUnknown && entry.date === today),
     [diary, today],
   )
 
+  const todayDisplay = useMemo(() => {
+    if (lang === 'en') {
+      const [y, m, d] = today.split('-').map(Number)
+      if (y && m && d) {
+        return new Intl.DateTimeFormat('en-US', {
+          month: 'short',
+          day: 'numeric',
+          weekday: 'short',
+          timeZone: 'UTC',
+        }).format(new Date(Date.UTC(y, m - 1, d)))
+      }
+    }
+    return formatDisplayDate(today)
+  }, [lang, today])
+
   return (
     <div className="grid grid-cols-1 gap-7 lg:grid-cols-[44fr_56fr] lg:items-start lg:gap-10">
-      <h1 className="sr-only">Logpia ホーム</h1>
+      <h1 className="sr-only">{lang === 'en' ? 'Logpia Home' : 'Logpia ホーム'}</h1>
 
       {/* Left Page (sticky on PC >= 1024px): shared ComposerCard */}
       <div className="space-y-4 lg:sticky lg:top-24">
@@ -95,7 +112,7 @@ export function HomeView({
         />
         {showGuestHint && !firstRecordBanner && (
           <p className="px-1 text-center text-[11.5px] leading-relaxed text-[#78756E]">
-            ※今はブラウザに一時保存されます（データ消去で消えます）。あとからGoogle連携へ引き継げます。
+            {t.composer.guestInlineNote}
           </p>
         )}
         {firstRecordBanner}
@@ -108,11 +125,11 @@ export function HomeView({
           aria-hidden={todayTodos.length === 0}
         >
           <div className="collapse-inner">
-            <section aria-label="今日のToDo">
+            <section aria-label={t.home.pendingTodos}>
               <div className="mb-2.5 flex items-baseline justify-between px-1">
                 <div className="flex items-baseline gap-2">
                   <h2 className="text-[12.5px] font-medium tracking-[0.04em] text-[#78756E]">
-                    今日のToDo
+                    {lang === 'en' ? 'Today’s ToDo' : '今日のToDo'}
                   </h2>
                   <span className="text-[11.5px] tabular-nums text-[#A5A29A]">
                     {todayTodos.length}
@@ -123,7 +140,7 @@ export function HomeView({
                   onClick={onOpenTodoTab}
                   className="text-[12px] text-[#8A877F] transition-colors hover:text-[#232220]"
                 >
-                  すべて見る →
+                  {t.home.viewAll} →
                 </button>
               </div>
 
@@ -145,17 +162,17 @@ export function HomeView({
         </div>
 
         <section
-          aria-label="今日のログ"
+          aria-label={t.home.todaysLog}
           className={todayTodos.length > 0 ? 'mt-7' : ''}
         >
           {(todayDiary.length > 0 || diary.length > 0) && (
             <div className="mb-2.5 flex items-baseline justify-between px-1">
               <div className="flex items-baseline gap-2.5">
                 <h2 className="text-[12.5px] font-medium tracking-[0.04em] text-[#78756E]">
-                  今日のログ
+                  {t.home.todaysLog}
                 </h2>
                 <span className="text-[11.5px] text-[#A5A29A]">
-                  {formatDisplayDate(today)}
+                  {todayDisplay}
                 </span>
               </div>
               <button
@@ -163,14 +180,14 @@ export function HomeView({
                 onClick={onOpenDiaryTab}
                 className="text-[12px] text-[#8A877F] transition-colors hover:text-[#232220]"
               >
-                すべて見る →
+                {t.home.viewAll} →
               </button>
             </div>
           )}
 
           {todayDiary.length === 0 ? (
             <p className="py-8 text-center text-[13.5px] text-[#9A978F]">
-              今日はまだ記録がありません
+              {t.home.emptyTitle}
             </p>
           ) : (
             <div className="space-y-3">

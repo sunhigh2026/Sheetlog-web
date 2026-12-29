@@ -1,8 +1,11 @@
+import { useI18n } from '../i18n/I18nContext'
+
 interface LocalModeBannerProps {
   onConnectGoogle: () => void
 }
 
 export function LocalModeBanner({ onConnectGoogle }: LocalModeBannerProps) {
+  const { t } = useI18n()
   return (
     <div
       role="status"
@@ -25,7 +28,7 @@ export function LocalModeBanner({ onConnectGoogle }: LocalModeBannerProps) {
             <rect x="4" y="11" width="16" height="10" rx="2" />
             <path d="M8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
-          <span>お試し中：ブラウザのデータ消去で記録も消えます。Google連携で安全に保存されます。</span>
+          <span>{t.banners.guestMessage}</span>
         </div>
 
         <button
@@ -33,7 +36,7 @@ export function LocalModeBanner({ onConnectGoogle }: LocalModeBannerProps) {
           onClick={onConnectGoogle}
           className="shrink-0 rounded-lg bg-[#1D6F42] px-3.5 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#165934] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/45"
         >
-          Googleと連携して同期
+          {t.banners.guestCta}
         </button>
       </div>
     </div>

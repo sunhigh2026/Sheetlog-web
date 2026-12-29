@@ -1,3 +1,5 @@
+export type AppLang = 'ja' | 'en'
+
 export type MoodLevel = 1 | 2 | 3 | 4 | 5
 
 export type SyncStatus = 'synced' | 'pending' | 'deleted'
@@ -7,13 +9,42 @@ export type TodoStatus = '未完了' | '完了'
 export type SyncPriority = 'high' | 'medium' | 'low'
 
 export const DIARY_SHEET_TITLE = '日記'
+export const DIARY_SHEET_TITLE_EN = 'Diary'
 export const TODO_SHEET_TITLE = 'ToDo'
-export type SheetTabName = typeof DIARY_SHEET_TITLE | typeof TODO_SHEET_TITLE
+export type SheetTabName =
+  | typeof DIARY_SHEET_TITLE
+  | typeof DIARY_SHEET_TITLE_EN
+  | typeof TODO_SHEET_TITLE
 
 export const DIARY_HEADERS = ['ID', '日時', '本文', 'タグ', '気分'] as const
+export const DIARY_HEADERS_EN = ['ID', 'DateTime', 'Body', 'Tags', 'Mood'] as const
 export const TODO_HEADERS = ['ID', '作成日時', '本文', 'タグ', '状態', '期限', '優先度'] as const
+export const TODO_HEADERS_EN = [
+  'ID',
+  'CreatedAt',
+  'Body',
+  'Tags',
+  'Status',
+  'DueDate',
+  'Priority',
+] as const
+
 export const SHEET_PROTECTION_DESCRIPTION =
   'Logpia同期用シートです。列の削除や並び替えはせず、集計は別タブで行ってください。'
+export const SHEET_PROTECTION_DESCRIPTION_EN =
+  'Logpia sync sheet. Do not delete or reorder columns; add summaries in a separate tab.'
+
+export function isDiaryTabName(name: string): name is typeof DIARY_SHEET_TITLE | typeof DIARY_SHEET_TITLE_EN {
+  return name === DIARY_SHEET_TITLE || name === DIARY_SHEET_TITLE_EN
+}
+
+export function getDiarySheetTitle(lang: AppLang): typeof DIARY_SHEET_TITLE | typeof DIARY_SHEET_TITLE_EN {
+  return lang === 'en' ? DIARY_SHEET_TITLE_EN : DIARY_SHEET_TITLE
+}
+
+export function getProtectionDescription(lang: AppLang): string {
+  return lang === 'en' ? SHEET_PROTECTION_DESCRIPTION_EN : SHEET_PROTECTION_DESCRIPTION
+}
 
 /**
  * Single source of truth for column positions derived directly from DIARY_HEADERS / TODO_HEADERS.
@@ -37,13 +68,45 @@ export const TODO_COL = {
   PRIORITY: TODO_HEADERS.indexOf('優先度'),
 } as const
 
+export function getTabHeaders(tabName: SheetTabName, lang: AppLang): readonly string[] {
+  if (isDiaryTabName(tabName)) {
+    return lang === 'en' ? DIARY_HEADERS_EN : DIARY_HEADERS
+  }
+  return lang === 'en' ? TODO_HEADERS_EN : TODO_HEADERS
+}
+
 export function getExpectedHeaders(tabName: SheetTabName): readonly string[] {
-  return tabName === DIARY_SHEET_TITLE ? DIARY_HEADERS : TODO_HEADERS
+  if (tabName === DIARY_SHEET_TITLE_EN) return DIARY_HEADERS_EN
+  if (tabName === DIARY_SHEET_TITLE) return DIARY_HEADERS
+  return TODO_HEADERS
 }
 
 export function getTabEndColumnLetter(tabName: SheetTabName): string {
   const colCount = getExpectedHeaders(tabName).length
   return String.fromCharCode('A'.charCodeAt(0) + colCount - 1)
+}
+
+/**
+ * Detect whether a sheet tab uses the Japanese (`ja`) or English (`en`) header schema.
+ * Returns `null` when row 1 is non-empty and matches neither supported schema.
+ */
+export function detectTabSchemaLang(
+  tabName: SheetTabName,
+  headerRow: unknown[],
+  fallbackLang?: AppLang,
+): AppLang | null {
+  if (headerRow.length === 0 || isRowEmpty(headerRow)) {
+    if (fallbackLang) return fallbackLang
+    return tabName === DIARY_SHEET_TITLE_EN ? 'en' : 'ja'
+  }
+  if (isDiaryTabName(tabName)) {
+    if (validateTabHeader(headerRow, DIARY_HEADERS)) return 'ja'
+    if (validateTabHeader(headerRow, DIARY_HEADERS_EN)) return 'en'
+    return null
+  }
+  if (validateTabHeader(headerRow, TODO_HEADERS)) return 'ja'
+  if (validateTabHeader(headerRow, TODO_HEADERS_EN)) return 'en'
+  return null
 }
 
 /**
@@ -78,10 +141,23 @@ export function getCellByHeader(
   return row[idx !== undefined ? idx : fallbackIndex]
 }
 
+export function getCellByHeaders(
+  row: unknown[],
+  headerIndex: Map<string, number>,
+  headerNames: readonly string[],
+  fallbackIndex: number,
+): unknown {
+  for (const name of headerNames) {
+    const idx = headerIndex.get(name)
+    if (idx !== undefined) return row[idx]
+  }
+  return row[fallbackIndex]
+}
+
 /**
  * Unified record exchanged with Cloudflare Workers `/api/sync/*`.
- * - `日記` tab (A-E): ID / 日時 / 本文 / タグ / 気分
- * - `ToDo` tab (A-G): ID / 作成日時 / 本文 / タグ / 状態 / 期限 / 優先度
+ * - `日記` / `Diary` tab (A-E): ID / 日時(DateTime) / 本文(Body) / タグ(Tags) / 気分(Mood)
+ * - `ToDo` tab (A-G): ID / 作成日時(CreatedAt) / 本文(Body) / タグ(Tags) / 状態(Status) / 期限(DueDate) / 優先度(Priority)
  */
 export interface SyncRecord {
   id: string
@@ -132,6 +208,25 @@ export function priorityToJa(priority?: SyncPriority | null): string {
   if (priority === 'medium') return '中'
   if (priority === 'low') return '低'
   return ''
+}
+
+export function priorityToSheetValue(
+  priority: SyncPriority | null | undefined,
+  lang: AppLang,
+): string {
+  if (lang === 'en') {
+    if (priority === 'high') return 'High'
+    if (priority === 'medium') return 'Medium'
+    if (priority === 'low') return 'Low'
+    return ''
+  }
+  return priorityToJa(priority)
+}
+
+export function statusToSheetValue(status: TodoStatus | undefined, lang: AppLang): string {
+  const isDone = status === '完了'
+  if (lang === 'en') return isDone ? 'Done' : 'Open'
+  return isDone ? '完了' : '未完了'
 }
 
 /**
@@ -205,11 +300,12 @@ export function parseOptionalMood(raw: unknown): MoodLevel | null {
   if (!s) return null
   const n = Number(s)
   if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5) return n
-  if (s === 'つらい') return 1
-  if (s === 'いまいち') return 2
-  if (s === 'ふつう') return 3
-  if (s === 'よい') return 4
-  if (s === '最高') return 5
+  const lower = s.toLowerCase()
+  if (s === 'つらい' || lower === 'rough') return 1
+  if (s === 'いまいち' || lower === 'low') return 2
+  if (s === 'ふつう' || lower === 'okay') return 3
+  if (s === 'よい' || lower === 'good') return 4
+  if (s === '最高' || lower === 'great') return 5
   return null
 }
 
@@ -347,10 +443,10 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
 
   let sheetTab: SheetTabName | undefined
   if (r.sheetTab !== undefined) {
-    if (r.sheetTab !== DIARY_SHEET_TITLE && r.sheetTab !== TODO_SHEET_TITLE) {
+    if (!isDiaryTabName(String(r.sheetTab)) && r.sheetTab !== TODO_SHEET_TITLE) {
       return null
     }
-    sheetTab = r.sheetTab
+    sheetTab = r.sheetTab as SheetTabName
   }
 
   let sheetRowNumber: number | undefined
@@ -384,7 +480,9 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
   }
 
   if (r.type === 'todo') {
-    const status: TodoStatus = r.status === '完了' ? '完了' : '未完了'
+    const rawStatus = String(r.status ?? '').trim()
+    const status: TodoStatus =
+      rawStatus === '完了' || rawStatus.toLowerCase() === 'done' ? '完了' : '未完了'
     return {
       id,
       type: 'todo',
@@ -430,9 +528,12 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
 
 /**
  * Serialize a SyncRecord into a Sheets row array aligned with DIARY_HEADERS / TODO_HEADERS
- * using DIARY_COL / TODO_COL so column order is strictly defined in one place.
+ * (both JA and EN schemas share the exact same column indices) using the target sheet's language.
  */
-export function recordToRow(record: SyncRecord): (string | number)[] {
+export function recordToRow(
+  record: SyncRecord,
+  lang: AppLang = 'ja',
+): (string | number)[] {
   const dateTime = record.dateUnknown
     ? ''
     : record.time
@@ -445,9 +546,9 @@ export function recordToRow(record: SyncRecord): (string | number)[] {
     row[TODO_COL.CREATED_AT] = dateTime
     row[TODO_COL.BODY] = record.body
     row[TODO_COL.TAGS] = record.tags.join(',')
-    row[TODO_COL.STATUS] = record.status === '完了' ? '完了' : '未完了'
+    row[TODO_COL.STATUS] = statusToSheetValue(record.status, lang)
     row[TODO_COL.DUE_DATE] = record.dueDate ? record.dueDate : ''
-    row[TODO_COL.PRIORITY] = priorityToJa(record.priority)
+    row[TODO_COL.PRIORITY] = priorityToSheetValue(record.priority, lang)
     return row
   }
 
@@ -461,7 +562,7 @@ export function recordToRow(record: SyncRecord): (string | number)[] {
 }
 
 /**
- * Parse a single 日記 sheet row into a SyncRecord using header-name lookup.
+ * Parse a single 日記 / Diary sheet row into a SyncRecord using bilingual header-name lookup.
  */
 export function diaryFromRow(
   row: unknown[],
@@ -469,15 +570,18 @@ export function diaryFromRow(
   year: number,
   rowNum: number,
   syncedAt: string,
+  tabName: typeof DIARY_SHEET_TITLE | typeof DIARY_SHEET_TITLE_EN = DIARY_SHEET_TITLE,
 ): SyncRecord {
-  const rawId = String(getCellByHeader(row, headerIndex, 'ID', DIARY_COL.ID) ?? '').trim()
+  const rawId = String(getCellByHeaders(row, headerIndex, ['ID'], DIARY_COL.ID) ?? '').trim()
   const missingSheetId = !rawId
   const parsedDt = parseOptionalDateTime(
-    getCellByHeader(row, headerIndex, '日時', DIARY_COL.DATETIME),
+    getCellByHeaders(row, headerIndex, ['日時', 'DateTime'], DIARY_COL.DATETIME),
   )
-  const body = String(getCellByHeader(row, headerIndex, '本文', DIARY_COL.BODY) ?? '')
-  const tags = parseTags(getCellByHeader(row, headerIndex, 'タグ', DIARY_COL.TAGS))
-  const mood = parseOptionalMood(getCellByHeader(row, headerIndex, '気分', DIARY_COL.MOOD))
+  const body = String(getCellByHeaders(row, headerIndex, ['本文', 'Body'], DIARY_COL.BODY) ?? '')
+  const tags = parseTags(getCellByHeaders(row, headerIndex, ['タグ', 'Tags'], DIARY_COL.TAGS))
+  const mood = parseOptionalMood(
+    getCellByHeaders(row, headerIndex, ['気分', 'Mood'], DIARY_COL.MOOD),
+  )
 
   return {
     id: rawId || `row_${year}_diary_${rowNum}`,
@@ -493,14 +597,14 @@ export function diaryFromRow(
     updatedAt: syncedAt,
     syncStatus: 'synced',
     sheetYear: year,
-    sheetTab: DIARY_SHEET_TITLE,
+    sheetTab: tabName,
     sheetRowNumber: rowNum,
     ...(missingSheetId ? { missingSheetId: true, originalBody: body } : {}),
   }
 }
 
 /**
- * Parse a single ToDo sheet row into a SyncRecord using header-name lookup.
+ * Parse a single ToDo sheet row into a SyncRecord using bilingual header-name lookup.
  */
 export function todoFromRow(
   row: unknown[],
@@ -509,21 +613,23 @@ export function todoFromRow(
   rowNum: number,
   syncedAt: string,
 ): SyncRecord {
-  const rawId = String(getCellByHeader(row, headerIndex, 'ID', TODO_COL.ID) ?? '').trim()
+  const rawId = String(getCellByHeaders(row, headerIndex, ['ID'], TODO_COL.ID) ?? '').trim()
   const missingSheetId = !rawId
   const parsedDt = parseOptionalDateTime(
-    getCellByHeader(row, headerIndex, '作成日時', TODO_COL.CREATED_AT),
+    getCellByHeaders(row, headerIndex, ['作成日時', 'CreatedAt'], TODO_COL.CREATED_AT),
   )
-  const body = String(getCellByHeader(row, headerIndex, '本文', TODO_COL.BODY) ?? '')
-  const tags = parseTags(getCellByHeader(row, headerIndex, 'タグ', TODO_COL.TAGS))
+  const body = String(getCellByHeaders(row, headerIndex, ['本文', 'Body'], TODO_COL.BODY) ?? '')
+  const tags = parseTags(getCellByHeaders(row, headerIndex, ['タグ', 'Tags'], TODO_COL.TAGS))
   const rawStatus = String(
-    getCellByHeader(row, headerIndex, '状態', TODO_COL.STATUS) ?? '',
+    getCellByHeaders(row, headerIndex, ['状態', 'Status'], TODO_COL.STATUS) ?? '',
   ).trim()
   const status: TodoStatus =
     rawStatus === '完了' || rawStatus.toLowerCase() === 'done' ? '完了' : '未完了'
-  const dueDate = normalizeDueDate(getCellByHeader(row, headerIndex, '期限', TODO_COL.DUE_DATE))
+  const dueDate = normalizeDueDate(
+    getCellByHeaders(row, headerIndex, ['期限', 'DueDate'], TODO_COL.DUE_DATE),
+  )
   const priority = normalizePriority(
-    getCellByHeader(row, headerIndex, '優先度', TODO_COL.PRIORITY),
+    getCellByHeaders(row, headerIndex, ['優先度', 'Priority'], TODO_COL.PRIORITY),
   )
 
   return {

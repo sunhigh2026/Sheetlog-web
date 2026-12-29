@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PwaInstallState } from '../hooks/usePwaInstall'
+import { useI18n } from '../i18n/I18nContext'
 
 function useEscapeClose(open: boolean, onClose: () => void) {
   useEffect(() => {
@@ -21,6 +22,7 @@ export function IosInstallModal({
   isIosSafari?: boolean
   onClose: () => void
 }) {
+  const { lang, t } = useI18n()
   useEscapeClose(open, onClose)
   if (!open) return null
 
@@ -29,7 +31,7 @@ export function IosInstallModal({
       className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-[#1F2421]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="ホーム画面に追加する手順"
+      aria-label={t.pwa.iosTitle}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -37,12 +39,12 @@ export function IosInstallModal({
       <div className="w-full max-w-[420px] rounded-t-[24px] rounded-b-none border border-[#E6E2D8] bg-white p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl popover-enter sm:my-auto sm:rounded-[20px] sm:pb-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[15.5px] font-bold text-[#1F2421]">
-            ホーム画面に追加（iPhone / iPad）
+            {lang === 'en' ? 'Add to Home Screen (iPhone / iPad)' : 'ホーム画面に追加（iPhone / iPad）'}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="閉じる"
+            aria-label={t.common.close}
             className="rounded-lg p-1 text-[#8A8E88] transition-colors hover:bg-[#FAF9F5] hover:text-[#1F2421]"
           >
             ✕
@@ -51,7 +53,7 @@ export function IosInstallModal({
 
         {!isIosSafari && (
           <div className="mt-3 rounded-xl border border-[#D8E4DC] bg-[#F3F7F4] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#1F2421]">
-            右下のメニュー等から <strong>Safariで開く</strong> とホーム画面に追加できます。
+            {t.pwa.iosNonSafariNote}
           </div>
         )}
 
@@ -61,10 +63,10 @@ export function IosInstallModal({
               1
             </span>
             <span className="flex flex-wrap items-center gap-1.5 text-[#1F2421]">
-              <span>画面下の共有ボタン</span>
+              <span>{t.pwa.iosStep1}</span>
               <span
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E6E2D8] bg-white text-[#1D6F42]"
-                aria-label="共有アイコン"
+                aria-hidden="true"
               >
                 <svg
                   width="14"
@@ -81,7 +83,6 @@ export function IosInstallModal({
                   <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
                 </svg>
               </span>
-              <span>をタップ</span>
             </span>
           </li>
 
@@ -90,10 +91,10 @@ export function IosInstallModal({
               2
             </span>
             <span className="flex flex-wrap items-center gap-1.5 text-[#1F2421]">
-              <span>メニュー内の「ホーム画面に追加」</span>
+              <span>{t.pwa.iosStep2}</span>
               <span
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E6E2D8] bg-white text-[#1D6F42]"
-                aria-label="ホーム画面に追加アイコン"
+                aria-hidden="true"
               >
                 <svg
                   width="14"
@@ -110,7 +111,6 @@ export function IosInstallModal({
                   <path d="M8 12h8" />
                 </svg>
               </span>
-              <span>をタップ → 右上の「追加」を押す</span>
             </span>
           </li>
         </ol>
@@ -120,7 +120,7 @@ export function IosInstallModal({
           onClick={onClose}
           className="mt-5 h-10 w-full rounded-[10px] bg-[#1D6F42] text-[13px] font-semibold text-white transition-colors hover:bg-[#165934]"
         >
-          わかりました
+          {t.pwa.gotIt}
         </button>
       </div>
     </div>
@@ -136,6 +136,7 @@ export function BrowserInstallHelpModal({
   isDesktop: boolean
   onClose: () => void
 }) {
+  const { lang, t } = useI18n()
   useEscapeClose(open, onClose)
   if (!open) return null
 
@@ -144,18 +145,18 @@ export function BrowserInstallHelpModal({
       className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-[#1F2421]/30 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="ブラウザからの追加手順"
+      aria-label={t.pwa.browserTitle}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
       <div className="w-full max-w-[400px] rounded-t-[24px] rounded-b-none border border-[#E6E2D8] bg-white p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl popover-enter sm:my-auto sm:rounded-[20px] sm:pb-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[15.5px] font-bold text-[#1F2421]">ホーム画面・アプリに追加</h2>
+          <h2 className="text-[15.5px] font-bold text-[#1F2421]">{t.pwa.browserTitle}</h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="閉じる"
+            aria-label={t.common.close}
             className="rounded-lg p-1 text-[#8A8E88] transition-colors hover:bg-[#FAF9F5] hover:text-[#1F2421]"
           >
             ✕
@@ -163,11 +164,13 @@ export function BrowserInstallHelpModal({
         </div>
 
         <p className="mt-3 text-[13.5px] leading-relaxed text-[#555C57]">
-          お使いのブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」を選択して追加できます。
+          {t.pwa.browserBody}
         </p>
         {isDesktop && (
           <p className="mt-2 text-[12px] text-[#8A8E88]">
-            タブを右クリックして「固定」しておく使い方もおすすめです。
+            {lang === 'en'
+              ? 'Tip: right-click the tab and pin it for instant access.'
+              : 'タブを右クリックして「固定」しておく使い方もおすすめです。'}
           </p>
         )}
 
@@ -176,7 +179,7 @@ export function BrowserInstallHelpModal({
           onClick={onClose}
           className="mt-5 h-10 w-full rounded-[10px] bg-[#1D6F42] text-[13px] font-semibold text-white transition-colors hover:bg-[#165934]"
         >
-          閉じる
+          {t.common.close}
         </button>
       </div>
     </div>
@@ -219,25 +222,24 @@ export function FirstRecordBanner({
   onConnectGoogle,
   onDismiss,
 }: FirstRecordBannerProps) {
+  const { t } = useI18n()
   const action = useInstallButtonAction(pwa)
 
   return (
     <>
       <div className="rounded-[16px] border border-[#E6E2D8] bg-white px-4 py-3.5 text-[12.5px] leading-relaxed text-[#555C57] shadow-[0_2px_10px_rgba(31,36,33,0.03)] popover-enter">
         <div className="flex items-start justify-between gap-2">
-          <p className="font-bold text-[#1F2421]">最初の記録を保存しました</p>
+          <p className="font-bold text-[#1F2421]">{t.banners.firstRecordTitle}</p>
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="案内を閉じる"
+            aria-label={t.banners.dismiss}
             className="-mt-0.5 -mr-1 rounded p-1 text-[#8A8E88] hover:bg-[#FAF9F5] hover:text-[#1F2421]"
           >
             ✕
           </button>
         </div>
-        <p className="mt-1 text-[12px] text-[#555C57]">
-          Google連携で自分のスプレッドシートへ自動保存したり、ホーム画面に追加して1タップで開けます。
-        </p>
+        <p className="mt-1 text-[12px] text-[#555C57]">{t.banners.firstRecordBody}</p>
 
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -245,7 +247,7 @@ export function FirstRecordBanner({
             onClick={onConnectGoogle}
             className="h-8 rounded-lg bg-[#1D6F42] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#165934]"
           >
-            Google連携する
+            {t.banners.guestCta}
           </button>
 
           {!pwa.isStandalone && (
@@ -254,7 +256,7 @@ export function FirstRecordBanner({
               onClick={() => void action.handleClick()}
               className="h-8 rounded-lg border border-[#DDD7C9] bg-white px-3 text-[12px] font-medium text-[#1F2421] transition-colors hover:bg-[#FAF9F5]"
             >
-              ホーム画面に追加
+              {t.banners.pwaAddBtn}
             </button>
           )}
         </div>
@@ -275,6 +277,7 @@ export function FirstRecordBanner({
 }
 
 export function PwaSettingsCard({ pwa }: { pwa: PwaInstallState }) {
+  const { lang, t } = useI18n()
   const action = useInstallButtonAction(pwa)
 
   // Hide completely when already running as installed standalone PWA
@@ -284,10 +287,10 @@ export function PwaSettingsCard({ pwa }: { pwa: PwaInstallState }) {
     <>
       <section className="rounded-[16px] border border-[#E6E2D8] bg-white px-5 py-5">
         <h2 className="text-[13.5px] font-semibold text-[#1F2421]">
-          ホーム画面に追加してアプリとして使う
+          {t.settings.pwaTitle}
         </h2>
         <p className="mt-1.5 text-[13px] leading-[1.7] text-[#555C57]">
-          ホーム画面やアプリ一覧に追加すると、ブラウザの枠なしで1タップ起動できます。アイコンからは書く画面が直接開きます。
+          {t.settings.pwaDesc}
         </p>
 
         <div className="mt-3.5 space-y-2.5">
@@ -296,12 +299,14 @@ export function PwaSettingsCard({ pwa }: { pwa: PwaInstallState }) {
             onClick={() => void action.handleClick()}
             className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[#1D6F42] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#165934]"
           >
-            ホーム画面に追加
+            {t.settings.pwaButton}
           </button>
 
           {pwa.isDesktop && (
             <p className="text-[12px] text-[#8A8E88]">
-              PCブラウザでは、タブを右クリックして「固定」しておく使い方もおすすめです。
+              {lang === 'en'
+                ? 'On desktop, you can also right-click the tab and pin it.'
+                : 'PCブラウザでは、タブを右クリックして「固定」しておく使い方もおすすめです。'}
             </p>
           )}
         </div>

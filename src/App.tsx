@@ -13,6 +13,7 @@ import { useSheetLog } from './hooks/useSheetLog'
 import { LandingPage } from './pages/LandingPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { TermsPage } from './pages/TermsPage'
+import { useI18n } from './i18n/I18nContext'
 import type { DiaryEntry, TabId, TodoItem } from './types/sheetlog'
 import { cleanTagName } from './utils/tags'
 import { DiaryView } from './views/DiaryView'
@@ -21,6 +22,7 @@ import { SettingsView } from './views/SettingsView'
 import { TodoView } from './views/TodoView'
 
 function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
+  const { lang, t } = useI18n()
   const [activeTab, setActiveTab] = useState<TabId>('home')
   const [editingDiary, setEditingDiary] = useState<DiaryEntry | null>(null)
   const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null)
@@ -71,7 +73,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
   }, [])
 
   const incompleteTodoCount = useMemo(
-    () => sheetLog.todos.filter((t) => t.status === '未完了').length,
+    () => sheetLog.todos.filter((item) => item.status === '未完了').length,
     [sheetLog.todos],
   )
 
@@ -86,8 +88,8 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
   const handleToggleTodoWithUndo = async (id: string) => {
     const result = await sheetLog.toggleTodoStatus(id)
     if (!result) return
-    showToast(result.nextStatus === '完了' ? '完了にしました' : '未完了に戻しました', {
-      label: '元に戻す',
+    showToast(result.nextStatus === '完了' ? t.todo.completedToast : t.todo.reopenedToast, {
+      label: t.todo.undo,
       onAction: () => {
         void sheetLog.updateTodoItem(result.nextId, { status: result.previousStatus })
       },
@@ -96,12 +98,12 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
 
   const handleDeleteDiary = (id: string) => {
     void sheetLog.deleteDiaryEntry(id)
-    showToast('日記を削除しました')
+    showToast(t.toasts.deleted)
   }
 
   const handleDeleteTodo = (id: string) => {
     void sheetLog.deleteTodoItem(id)
-    showToast('ToDoを削除しました')
+    showToast(t.toasts.deleted)
   }
 
   const handleComposeForDate = (date: string) => {
@@ -145,7 +147,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             className="h-3.5 w-3.5 animate-spin rounded-full border-[1.8px] border-[#1D6F42] border-t-transparent"
             aria-hidden="true"
           />
-          <span>読み込み中…</span>
+          <span>{t.welcome.checking}</span>
         </div>
       </div>
     )
@@ -189,7 +191,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
               type="button"
               onClick={sheetLog.clearAuthNotice}
               className="text-[#A5A29A] hover:text-[#232220]"
-              aria-label="閉じる"
+              aria-label={t.common.close}
             >
               ✕
             </button>
@@ -205,7 +207,9 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
               <div className="space-y-1 leading-snug">
                 {sheetLog.syncError.kind === 'schema_mismatch' && (
                   <p className="font-semibold text-[#7B4526]">
-                    スプレッドシートの列構成が変更されています
+                    {lang === 'en'
+                      ? 'Spreadsheet columns have changed'
+                      : 'スプレッドシートの列構成が変更されています'}
                   </p>
                 )}
                 <p>{sheetLog.syncError.message}</p>
@@ -214,7 +218,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
                 type="button"
                 onClick={sheetLog.clearSyncError}
                 className="shrink-0 text-[#A67456] hover:text-[#7B4526]"
-                aria-label="閉じる"
+                aria-label={t.common.close}
               >
                 ✕
               </button>
@@ -228,7 +232,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
                     onClick={() => selectTab('settings')}
                     className="rounded-md bg-[#232220] px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-[#353431]"
                   >
-                    設定へ
+                    {t.nav.settings}
                   </button>
                 )}
                 {sheetLog.syncError.kind === 'schema_mismatch' && (
@@ -240,7 +244,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 rounded-md bg-[#232220] px-3 py-1 text-[11.5px] font-medium text-white hover:bg-[#353431]"
                       >
-                        スプレッドシートを開く ↗
+                        {lang === 'en' ? 'Open Spreadsheet ↗' : 'スプレッドシートを開く ↗'}
                       </a>
                     )}
                     <button
@@ -248,7 +252,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
                       onClick={() => void sheetLog.syncNow(sheetLog.syncError?.year)}
                       className="rounded-md border border-[#D8C2B3] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#7B4526] hover:bg-[#FAF5F1]"
                     >
-                      再確認して同期
+                      {lang === 'en' ? 'Re-check & sync' : '再確認して同期'}
                     </button>
                   </>
                 )}
@@ -263,7 +267,9 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6E3DA] bg-white px-3.5 py-2.5 text-[12px] text-[#78756E]"
           >
             <span className="leading-snug">
-              旧形式のタブがスプレッドシート内に残っています（元データはバックアップとして保持されています）。
+              {lang === 'en'
+                ? 'Legacy tabs remain in your spreadsheet (original data is kept as a backup).'
+                : '旧形式のタブがスプレッドシート内に残っています（元データはバックアップとして保持されています）。'}
             </span>
             <div className="flex shrink-0 items-center gap-2">
               {sheetLog.spreadsheetUrl && (
@@ -273,14 +279,14 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
                   rel="noopener noreferrer"
                   className="font-medium text-[#5B7B6F] hover:underline"
                 >
-                  開く ↗
+                  {lang === 'en' ? 'Open ↗' : '開く ↗'}
                 </a>
               )}
               <button
                 type="button"
                 onClick={sheetLog.dismissLegacyTabsNotice}
                 className="text-[#A5A29A] hover:text-[#232220]"
-                aria-label="閉じる"
+                aria-label={t.common.close}
               >
                 ✕
               </button>
@@ -364,13 +370,19 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             onAddTag={sheetLog.addCustomTag}
             onRenameTag={(oldTag, newTag) => {
               const cleaned = cleanTagName(newTag)
-              const merged = Boolean(cleaned && cleaned !== oldTag && sheetLog.allTags.includes(cleaned))
+              const merged = Boolean(
+                cleaned && cleaned !== oldTag && sheetLog.allTags.includes(cleaned),
+              )
               const ok = sheetLog.renameTag(oldTag, newTag)
               if (ok) {
                 showToast(
-                  merged
-                    ? `#${oldTag} を #${cleaned} に統合しました`
-                    : `#${oldTag} → #${cleaned} に変更しました`,
+                  lang === 'en'
+                    ? merged
+                      ? `Merged #${oldTag} into #${cleaned}`
+                      : `Renamed #${oldTag} to #${cleaned}`
+                    : merged
+                      ? `#${oldTag} を #${cleaned} に統合しました`
+                      : `#${oldTag} → #${cleaned} に変更しました`,
                 )
               }
               return ok
@@ -378,7 +390,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             onReorderTags={sheetLog.reorderTags}
             onDeleteTag={(tag) => {
               sheetLog.deleteTag(tag)
-              showToast(`#${tag} を削除しました`)
+              showToast(lang === 'en' ? `Deleted #${tag}` : `#${tag} を削除しました`)
             }}
             onConnectGoogle={sheetLog.connectGoogle}
             onDisconnectGoogle={handleDisconnectGoogle}
@@ -404,7 +416,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
           onDelete={handleDeleteDiary}
           onConvertToTodo={async (entry) => {
             await sheetLog.convertDiaryToTodo(entry)
-            showToast('ToDoへ変換しました')
+            showToast(t.diary.convertedToTodo)
           }}
           onClose={() => setEditingDiary(null)}
         />
@@ -419,7 +431,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
           onDelete={handleDeleteTodo}
           onConvertToDiary={async (item) => {
             await sheetLog.convertTodoToDiary(item)
-            showToast('日記へ変換しました')
+            showToast(t.todo.convertedToDiary)
           }}
           onClose={() => setEditingTodo(null)}
         />

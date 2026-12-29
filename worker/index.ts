@@ -184,7 +184,12 @@ async function handleSyncPush(request: Request, env: Env): Promise<Response> {
     return jsonResponse({ error: 'invalid_payload' }, 400)
   }
 
-  const body = parsed as { year?: unknown; changes?: unknown; includePrevYearTodos?: unknown }
+  const body = parsed as {
+    year?: unknown
+    changes?: unknown
+    includePrevYearTodos?: unknown
+    lang?: unknown
+  }
   if (!Array.isArray(body.changes) || body.changes.length > MAX_CHANGES_PER_PUSH) {
     return jsonResponse({ error: 'invalid_payload' }, 400)
   }
@@ -200,8 +205,9 @@ async function handleSyncPush(request: Request, env: Env): Promise<Response> {
 
   const year = parseYearParam(body.year !== undefined ? String(body.year) : null)
   const includePrevYearTodos = body.includePrevYearTodos === true
+  const lang = body.lang === 'en' ? 'en' : 'ja'
   return withAutoRefreshRetry(request, env, (accessToken) =>
-    pushBatchAndPull(accessToken, year, validatedChanges, { includePrevYearTodos }),
+    pushBatchAndPull(accessToken, year, validatedChanges, { includePrevYearTodos, lang }),
   )
 }
 

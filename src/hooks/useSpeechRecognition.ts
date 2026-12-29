@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getCurrentLang } from '../i18n/I18nContext'
 
 interface SpeechRecognitionResultItem {
   transcript: string
@@ -79,7 +80,7 @@ export function useSpeechRecognition(onFinalTranscript: (text: string) => void) 
       if (!Ctor) return
 
       const recognition = new Ctor()
-      recognition.lang = 'ja-JP'
+      recognition.lang = getCurrentLang() === 'en' ? 'en-US' : 'ja-JP'
       recognition.continuous = true
       recognition.interimResults = false
 

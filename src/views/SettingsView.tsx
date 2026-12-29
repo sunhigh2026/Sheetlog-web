@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { LanguageToggle } from '../components/LanguageToggle'
 import { PwaSettingsCard } from '../components/PwaInstallGuide'
 import { TagManagerCard } from '../components/TagManagerCard'
 import type { AppRoute } from '../hooks/usePathname'
 import type { PwaInstallState } from '../hooks/usePwaInstall'
+import { useI18n } from '../i18n/I18nContext'
 import type { AuthUser, SyncError } from '../types/sheetlog'
 
 interface SettingsViewProps {
@@ -30,10 +32,10 @@ interface SettingsViewProps {
   onNavigate: (route: AppRoute) => void
 }
 
-function formatSyncTimestamp(iso: string | null): string {
-  if (!iso) return '未同期'
+function formatSyncTimestamp(iso: string | null, lang: 'ja' | 'en'): string {
+  if (!iso) return lang === 'en' ? 'Never' : '未同期'
   const dt = new Date(iso)
-  if (Number.isNaN(dt.getTime())) return '未同期'
+  if (Number.isNaN(dt.getTime())) return lang === 'en' ? 'Never' : '未同期'
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${dt.getFullYear()}/${pad(dt.getMonth() + 1)}/${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`
 }
@@ -106,6 +108,7 @@ export function SettingsView({
   onClearError,
   onNavigate,
 }: SettingsViewProps) {
+  const { lang, t } = useI18n()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
   const [syncingBeforeLogout, setSyncingBeforeLogout] = useState(false)
@@ -134,9 +137,44 @@ export function SettingsView({
     }
   }
 
+  const errorHeading = syncError
+    ? lang === 'en'
+      ? {
+          offline: 'You’re offline',
+          quota: 'Google Drive storage is full',
+          auth_expired: 'Please sign in to Google again',
+          permission: 'Permission check needed',
+          auth_unavailable: 'Connection setup required',
+          network: 'Connection interrupted',
+          schema_mismatch: 'Sheet column headers changed',
+        }[syncError.kind]
+      : {
+          offline: 'オフライン状態です',
+          quota: 'Googleドライブの空き容量が不足しています',
+          auth_expired: 'Googleアカウントの再確認が必要です',
+          permission: '権限の再確認が必要です',
+          auth_unavailable: '連携設定の準備が必要です',
+          network: '一時的に通信できませんでした',
+          schema_mismatch: 'スプレッドシートの列構成が変更されています',
+        }[syncError.kind]
+    : ''
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5">
-      <h1 className="px-1 text-[16px] font-medium tracking-[0.03em] text-[#232220]">設定</h1>
+      <h1 className="px-1 text-[16px] font-medium tracking-[0.03em] text-[#232220]">
+        {t.settings.title}
+      </h1>
+
+      {/* Language selector card */}
+      <section className="paper-card px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[13px] font-medium text-[#232220]">
+            {t.settings.languageTitle}
+          </h2>
+          <p className="mt-0.5 text-[12px] text-[#8A877F]">{t.settings.languageDesc}</p>
+        </div>
+        <LanguageToggle />
+      </section>
 
       {/* Quiet error guidance */}
       {syncError && (
@@ -146,22 +184,26 @@ export function SettingsView({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="font-medium text-[#7B4526]">
-                {syncError.kind === 'offline' && 'オフライン状態です'}
-                {syncError.kind === 'quota' && 'Googleドライブの空き容量が不足しています'}
-                {syncError.kind === 'auth_expired' && 'Googleアカウントの再確認が必要です'}
-                {syncError.kind === 'permission' && '権限の再確認が必要です'}
-                {syncError.kind === 'auth_unavailable' && '連携設定の準備が必要です'}
-                {syncError.kind === 'network' && '一時的に通信できませんでした'}
-                {syncError.kind === 'schema_mismatch' && 'スプレッドシートの列構成が変更されています'}
+              <p className="font-medium text-[#7B4526]">{errorHeading}</p>
+              <p className="mt-1 text-[12.5px]">
+                {syncError.kind === 'schema_mismatch'
+                  ? t.syncErrors.schemaMismatch(syncError.fileName)
+                  : syncError.kind === 'offline'
+                    ? t.syncErrors.offline
+                    : syncError.kind === 'auth_expired'
+                      ? t.syncErrors.authExpired
+                      : syncError.kind === 'quota'
+                        ? t.syncErrors.quota
+                        : syncError.kind === 'permission'
+                          ? t.syncErrors.permission
+                          : syncError.message}
               </p>
-              <p className="mt-1 text-[12.5px]">{syncError.message}</p>
             </div>
             <button
               type="button"
               onClick={onClearError}
               className="shrink-0 text-[12px] text-[#A67456] hover:text-[#7B4526]"
-              aria-label="閉じる"
+              aria-label={t.common.close}
             >
               ✕
             </button>
@@ -172,7 +214,7 @@ export function SettingsView({
               onClick={onConnectGoogle}
               className="mt-3 rounded-[10px] bg-[#232220] px-3.5 py-1.5 text-[12px] font-medium text-white hover:bg-[#353431]"
             >
-              Googleアカウントを再連携する
+              {t.settings.connectGoogle}
             </button>
           )}
           {syncError.kind === 'schema_mismatch' && (
@@ -185,7 +227,7 @@ export function SettingsView({
                   className="inline-flex items-center gap-1 rounded-[10px] bg-[#232220] px-3.5 py-1.5 text-[12px] font-medium text-white hover:bg-[#353431]"
                 >
                   <SheetLineIcon />
-                  <span>スプレッドシートを開く ↗</span>
+                  <span>{lang === 'en' ? 'Open Spreadsheet ↗' : 'スプレッドシートを開く ↗'}</span>
                 </a>
               )}
               <button
@@ -194,7 +236,13 @@ export function SettingsView({
                 disabled={isSyncing}
                 className="rounded-[10px] border border-[#D8C2B3] bg-white px-3 py-1.5 text-[12px] font-medium text-[#7B4526] hover:bg-[#FAF5F1] disabled:opacity-60"
               >
-                {isSyncing ? '確認中…' : '再確認して同期'}
+                {isSyncing
+                  ? lang === 'en'
+                    ? 'Checking…'
+                    : '確認中…'
+                  : lang === 'en'
+                    ? 'Re-check & sync'
+                    : '再確認して同期'}
               </button>
             </div>
           )}
@@ -203,7 +251,7 @@ export function SettingsView({
 
       {/* Google Account & Sync Card */}
       <section className="paper-card px-5 py-5">
-        <h2 className="text-[13px] font-medium text-[#232220]">Googleアカウント連携</h2>
+        <h2 className="text-[13px] font-medium text-[#232220]">{t.settings.googleCardTitle}</h2>
 
         {user ? (
           <div className="mt-3.5 space-y-4">
@@ -224,19 +272,25 @@ export function SettingsView({
                 {user.name && (
                   <p className="truncate text-[14px] font-medium text-[#232220]">{user.name}</p>
                 )}
-                <p className="truncate text-[12px] text-[#8A877F]">{user.email || '連携済み'}</p>
+                <p className="truncate text-[12px] text-[#8A877F]">
+                  {user.email || (lang === 'en' ? 'Connected' : '連携済み')}
+                </p>
               </div>
               <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#5B7B6F]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#5B7B6F]" aria-hidden="true" />
-                連携中
+                {lang === 'en' ? 'Connected' : '連携中'}
               </span>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#8A877F]">
-              <span>最終同期：{formatSyncTimestamp(lastSyncedAt)}</span>
+              <span>
+                {lang === 'en' ? 'Last synced: ' : '最終同期：'}
+                {formatSyncTimestamp(lastSyncedAt, lang)}
+              </span>
               <span className="tabular-nums">
-                日記 {diaryCount}件 ・ ToDo {todoCount}件
-                {pendingCount > 0 ? `（未同期 ${pendingCount}）` : ''}
+                {lang === 'en'
+                  ? `Diary ${diaryCount} · ToDo ${todoCount}${pendingCount > 0 ? ` (${pendingCount} unsynced)` : ''}`
+                  : `日記 ${diaryCount}件 ・ ToDo ${todoCount}件${pendingCount > 0 ? `（未同期 ${pendingCount}）` : ''}`}
               </span>
             </div>
 
@@ -264,7 +318,7 @@ export function SettingsView({
                   <path d="M21 3v5h-5" />
                   <path d="M3 21v-5h5" />
                 </svg>
-                <span>{isSyncing ? '同期中…' : '今すぐ同期'}</span>
+                <span>{isSyncing ? t.header.syncing : t.settings.syncNow}</span>
               </button>
 
               {spreadsheetUrl ? (
@@ -275,11 +329,15 @@ export function SettingsView({
                   className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#D8D4CA] bg-white px-3.5 text-[13px] font-medium text-[#232220] transition-colors hover:bg-[#FAF9F5]"
                 >
                   <SheetLineIcon />
-                  <span>Googleスプレッドシートを開く ↗</span>
+                  <span>
+                    {lang === 'en' ? 'Open Google Sheet ↗' : 'Googleスプレッドシートを開く ↗'}
+                  </span>
                 </a>
               ) : (
                 <p className="text-[12px] text-[#8A877F]">
-                  最初の記録を保存すると、Googleドライブに年別スプレッドシートが自動作成されます。
+                  {lang === 'en'
+                    ? 'A yearly spreadsheet is automatically created in Google Drive when you save your first entry.'
+                    : '最初の記録を保存すると、Googleドライブに年別スプレッドシートが自動作成されます。'}
                 </p>
               )}
 
@@ -290,7 +348,7 @@ export function SettingsView({
                   rel="noopener noreferrer"
                   className="text-[12px] text-[#5B7B6F] hover:underline"
                 >
-                  フォルダを開く ↗
+                  {lang === 'en' ? 'Open folder ↗' : 'フォルダを開く ↗'}
                 </a>
               )}
             </div>
@@ -302,12 +360,25 @@ export function SettingsView({
                   onClick={() => setConfirmDisconnect(true)}
                   className="text-[12.5px] text-[#8A877F] transition-colors hover:text-[#B85D4B]"
                 >
-                  Google連携を解除する（ログアウト）
+                  {lang === 'en'
+                    ? 'Disconnect Google account (Sign out)'
+                    : 'Google連携を解除する（ログアウト）'}
                 </button>
               ) : pendingCount > 0 ? (
                 <div className="space-y-3 rounded-[12px] border border-[#ECD7C9] bg-[#FDF6F0] px-4 py-3 text-[12.5px] leading-relaxed text-[#8E5332]">
                   <p>
-                    未同期の記録が <strong className="tabular-nums">{pendingCount}</strong> 件あります。共有PC対策のため、ログアウトするとこの端末内の日記・ToDoキャッシュと設定はすべて消去されます。
+                    {lang === 'en' ? (
+                      <>
+                        You have <strong className="tabular-nums">{pendingCount}</strong> unsynced{' '}
+                        {pendingCount === 1 ? 'entry' : 'entries'}. To protect shared devices,
+                        signing out clears all local diary/ToDo caches and settings on this browser.
+                      </>
+                    ) : (
+                      <>
+                        未同期の記録が <strong className="tabular-nums">{pendingCount}</strong>{' '}
+                        件あります。共有PC対策のため、ログアウトするとこの端末内の日記・ToDoキャッシュと設定はすべて消去されます。
+                      </>
+                    )}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -316,7 +387,11 @@ export function SettingsView({
                       disabled={syncingBeforeLogout || disconnecting}
                       className="rounded-lg bg-[#232220] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#353431] disabled:bg-[#C9C6BE]"
                     >
-                      {syncingBeforeLogout ? '同期中…' : '同期してからログアウト'}
+                      {syncingBeforeLogout
+                        ? t.header.syncing
+                        : lang === 'en'
+                          ? 'Sync & sign out'
+                          : '同期してからログアウト'}
                     </button>
                     <button
                       type="button"
@@ -324,7 +399,13 @@ export function SettingsView({
                       disabled={syncingBeforeLogout || disconnecting}
                       className="rounded-lg bg-[#B85D4B] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#A04E3E] disabled:opacity-60"
                     >
-                      {disconnecting ? '消去中…' : 'そのまま消去してログアウト'}
+                      {disconnecting
+                        ? lang === 'en'
+                          ? 'Clearing…'
+                          : '消去中…'
+                        : lang === 'en'
+                          ? 'Clear & sign out'
+                          : 'そのまま消去してログアウト'}
                     </button>
                     <button
                       type="button"
@@ -332,14 +413,16 @@ export function SettingsView({
                       disabled={syncingBeforeLogout || disconnecting}
                       className="rounded-lg px-2.5 py-1.5 text-[12px] text-[#78756E] hover:bg-white/80"
                     >
-                      中止
+                      {t.common.cancel}
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#ECD7C9] bg-[#FDF6F0] px-3.5 py-2.5 text-[12px] text-[#8E5332]">
                   <span>
-                    ログアウトすると、共有PC対策のため端末内のキャッシュと設定はすべて消去されます（Googleドライブ上の記録はそのまま残ります）。
+                    {lang === 'en'
+                      ? 'Signing out clears all local caches and settings on this browser (your Google Drive files remain untouched).'
+                      : 'ログアウトすると、共有PC対策のため端末内のキャッシュと設定はすべて消去されます（Googleドライブ上の記録はそのまま残ります）。'}
                   </span>
                   <div className="flex shrink-0 gap-1.5">
                     <button
@@ -348,7 +431,7 @@ export function SettingsView({
                       disabled={disconnecting}
                       className="rounded-md px-2.5 py-1 text-[#78756E] hover:bg-white/80"
                     >
-                      中止
+                      {t.common.cancel}
                     </button>
                     <button
                       type="button"
@@ -356,32 +439,57 @@ export function SettingsView({
                       disabled={disconnecting}
                       className="rounded-md bg-[#B85D4B] px-2.5 py-1 font-medium text-white hover:bg-[#A04E3E] disabled:opacity-60"
                     >
-                      {disconnecting ? '解除中…' : 'ログアウトする'}
+                      {disconnecting
+                        ? lang === 'en'
+                          ? 'Signing out…'
+                          : '解除中…'
+                        : t.settings.disconnect}
                     </button>
                   </div>
                 </div>
               )}
               <p className="mt-2.5 text-[11.5px] leading-relaxed text-[#8A877F]">
-                Googleアカウント側でもアクセス権を取り消す場合は、
-                <a
-                  href="https://myaccount.google.com/permissions"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#5B7B6F] underline underline-offset-2 hover:opacity-80"
-                >
-                  Googleの権限設定画面 ↗
-                </a>
-                からいつでも解除できます。
+                {lang === 'en' ? (
+                  <>
+                    You can also revoke access anytime from{' '}
+                    <a
+                      href="https://myaccount.google.com/permissions"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#5B7B6F] underline underline-offset-2 hover:opacity-80"
+                    >
+                      Google Account permissions ↗
+                    </a>
+                    .
+                  </>
+                ) : (
+                  <>
+                    Googleアカウント側でもアクセス権を取り消す場合は、
+                    <a
+                      href="https://myaccount.google.com/permissions"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#5B7B6F] underline underline-offset-2 hover:opacity-80"
+                    >
+                      Googleの権限設定画面 ↗
+                    </a>
+                    からいつでも解除できます。
+                  </>
+                )}
               </p>
             </div>
           </div>
         ) : (
           <div className="mt-2.5 space-y-4">
             <p className="text-[13.5px] leading-[1.75] text-[#78756E]">
-              現在は端末内のみで記録を保存しています。Googleアカウントを連携すると、ご自身のGoogleドライブへ自動保存され、スマートフォンやPCから同じ記録を開けます。
+              {lang === 'en'
+                ? 'Entries are currently saved only in this browser. Connect your Google account to auto-save to Google Drive and access them across devices.'
+                : '現在は端末内のみで記録を保存しています。Googleアカウントを連携すると、ご自身のGoogleドライブへ自動保存され、スマートフォンやPCから同じ記録を開けます。'}
             </p>
             <p className="border-t border-[#F0EEE7] pt-3 text-[12px] leading-[1.7] text-[#8A877F]">
-              本文は開発者のサーバーには保存されません。Logpiaが作成した専用スプレッドシートのみにアクセスし、連携前に書いた記録も消さずに自動で統合されます。
+              {lang === 'en'
+                ? 'Nothing is stored on our servers. Logpia accesses only the spreadsheets it creates, and guest entries merge automatically when you connect.'
+                : '本文は開発者のサーバーには保存されません。Logpiaが作成した専用スプレッドシートのみにアクセスし、連携前に書いた記録も消さずに自動で統合されます。'}
             </p>
             <button
               type="button"
@@ -389,7 +497,7 @@ export function SettingsView({
               className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-[12px] border border-[#D8D4CA] bg-white px-4 text-[13.5px] font-medium text-[#232220] transition-colors hover:border-[#C5C1B6] hover:bg-[#FAF9F5] sm:w-auto sm:px-5"
             >
               <GoogleMarkIcon />
-              <span>Googleアカウントで連携する</span>
+              <span>{t.settings.connectGoogle}</span>
             </button>
           </div>
         )}
@@ -411,25 +519,53 @@ export function SettingsView({
 
       {/* Quiet Tips */}
       <section className="paper-card px-5 py-5">
-        <h2 className="text-[13px] font-medium text-[#232220]">使い方のヒント</h2>
+        <h2 className="text-[13px] font-medium text-[#232220]">{t.settings.tipsTitle}</h2>
         <ul className="mt-2.5 space-y-2 text-[12.5px] leading-[1.7] text-[#78756E]">
           <li>
-            PCでは入力欄で{' '}
-            <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
-              Ctrl
-            </kbd>{' '}
-            /{' '}
-            <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
-              Cmd
-            </kbd>{' '}
-            +{' '}
-            <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
-              Enter
-            </kbd>{' '}
-            を押すとそのまま記録できます。
+            {lang === 'en' ? (
+              <>
+                On desktop, press{' '}
+                <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
+                  Ctrl
+                </kbd>{' '}
+                /{' '}
+                <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
+                  Cmd
+                </kbd>{' '}
+                +{' '}
+                <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
+                  Enter
+                </kbd>{' '}
+                to log immediately.
+              </>
+            ) : (
+              <>
+                PCでは入力欄で{' '}
+                <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
+                  Ctrl
+                </kbd>{' '}
+                /{' '}
+                <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
+                  Cmd
+                </kbd>{' '}
+                +{' '}
+                <kbd className="rounded border border-[#E6E3DA] bg-[#FAF9F5] px-1.5 py-0.5 font-sans text-[11px] text-[#232220]">
+                  Enter
+                </kbd>{' '}
+                を押すとそのまま記録できます。
+              </>
+            )}
           </li>
-          <li>日記やToDoのカードをタップすると、編集や相互変換（「ToDoへ変換」「日記へ変換」）ができます。</li>
-          <li>日記タブの「AI用にコピー」を使うと、GeminiやGemini notebookへそのまま貼って振り返れます。</li>
+          <li>
+            {lang === 'en'
+              ? 'Tap any Diary or ToDo card to edit or convert it between Diary and ToDo.'
+              : '日記やToDoのカードをタップすると、編集や相互変換（「ToDoへ変換」「日記へ変換」）ができます。'}
+          </li>
+          <li>
+            {lang === 'en'
+              ? 'Use "Copy for AI" in the Diary tab to paste reflections directly into Gemini, ChatGPT, or Claude.'
+              : '日記タブの「AI用にコピー」を使うと、GeminiやGemini notebookへそのまま貼って振り返れます。'}
+          </li>
         </ul>
       </section>
 
@@ -437,7 +573,7 @@ export function SettingsView({
       <div className="flex justify-center pt-1">
         <a
           href={`https://x.com/intent/tweet?text=${encodeURIComponent(
-            '自分のGoogleスプレッドシートに自動でたまる日記帳「Logpia」を使っています。 #Logpia',
+            t.settings.shareXText,
           )}&url=${encodeURIComponent('https://logpia.hidapia.com')}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -453,7 +589,7 @@ export function SettingsView({
           >
             <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
           </svg>
-          <span>Logpia を X でシェアする</span>
+          <span>{t.settings.shareXButton}</span>
         </a>
       </div>
 
@@ -468,7 +604,7 @@ export function SettingsView({
             }}
             className="hover:text-[#232220]"
           >
-            トップページ
+            {t.settings.lpLink}
           </a>
           <a
             href="/privacy"
@@ -478,7 +614,7 @@ export function SettingsView({
             }}
             className="hover:text-[#232220]"
           >
-            プライバシーポリシー
+            {t.settings.privacyLink}
           </a>
           <a
             href="/terms"
@@ -488,7 +624,7 @@ export function SettingsView({
             }}
             className="hover:text-[#232220]"
           >
-            利用規約
+            {t.settings.termsLink}
           </a>
         </div>
         <span>Hidapia Studio</span>

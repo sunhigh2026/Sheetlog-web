@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nContext'
 import type { HeaderSyncStatus, TabId } from '../types/sheetlog'
 import { BrandMark } from './BrandMark'
 
@@ -8,13 +9,6 @@ interface HeaderProps {
   onSyncBadgeClick: () => void
 }
 
-const DESKTOP_TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'home', label: 'Home' },
-  { id: 'diary', label: '日記' },
-  { id: 'todo', label: 'ToDo' },
-  { id: 'settings', label: '設定' },
-]
-
 function SyncBadge({
   status,
   onClick,
@@ -22,36 +16,37 @@ function SyncBadge({
   status: HeaderSyncStatus
   onClick: () => void
 }) {
+  const { lang, t } = useI18n()
   const config: Record<
     HeaderSyncStatus,
     { label: string; dotClass: string; textClass: string; showDotOnMobile: boolean }
   > = {
     local: {
-      label: 'ローカル',
+      label: lang === 'en' ? 'Local' : 'ローカル',
       dotClass: 'bg-[#B8B4AC]',
       textClass: 'text-[#9A978F]',
       showDotOnMobile: false,
     },
     syncing: {
-      label: '同期中',
+      label: t.header.syncing,
       dotClass: 'border-[1.5px] border-[#5B7B6F] border-t-transparent animate-spin bg-transparent',
       textClass: 'text-[#5B7B6F]',
       showDotOnMobile: true,
     },
     synced: {
-      label: '同期済み',
+      label: t.header.synced,
       dotClass: 'bg-[#5B7B6F]',
       textClass: 'text-[#5B7B6F]',
       showDotOnMobile: false,
     },
     unsynced: {
-      label: '未同期あり',
+      label: lang === 'en' ? 'Pending' : '未同期あり',
       dotClass: 'bg-[#C49245]',
       textClass: 'text-[#9E722E]',
       showDotOnMobile: false,
     },
     offline: {
-      label: 'オフライン',
+      label: t.header.offline,
       dotClass: 'bg-[#B85D4B]',
       textClass: 'text-[#9A685D]',
       showDotOnMobile: true,
@@ -65,7 +60,15 @@ function SyncBadge({
       type="button"
       onClick={onClick}
       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[12.5px] transition-colors hover:bg-[#ECEAE2]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 lg:text-[12px] ${c.textClass}`}
-      title={status === 'local' ? '設定からGoogle連携できます' : 'クリックして手動同期'}
+      title={
+        status === 'local'
+          ? lang === 'en'
+            ? 'Connect Google in Settings'
+            : '設定からGoogle連携できます'
+          : lang === 'en'
+            ? 'Click to sync now'
+            : 'クリックして手動同期'
+      }
     >
       <span
         className={`h-1.5 w-1.5 rounded-full ${c.dotClass} ${
@@ -84,6 +87,14 @@ export function Header({
   onSelectTab,
   onSyncBadgeClick,
 }: HeaderProps) {
+  const { lang, t } = useI18n()
+  const desktopTabs: Array<{ id: TabId; label: string }> = [
+    { id: 'home', label: t.nav.home },
+    { id: 'diary', label: t.nav.diary },
+    { id: 'todo', label: t.nav.todo },
+    { id: 'settings', label: t.nav.settings },
+  ]
+
   return (
     <header className="sticky top-0 z-30 bg-[#F7F6F2]/92 backdrop-blur-md lg:border-b lg:border-[#E6E3DA]/70">
       <div className="mx-auto flex h-14 max-w-[600px] items-center justify-between px-4 sm:px-5 lg:h-16 lg:max-w-[1100px] lg:px-8">
@@ -91,7 +102,7 @@ export function Header({
         <button
           type="button"
           onClick={() => onSelectTab('home')}
-          aria-label="Logpia ホーム"
+          aria-label={lang === 'en' ? 'Logpia Home' : 'Logpia ホーム'}
           className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
         >
           <BrandMark size={34} className="lg:h-[30px] lg:w-[30px]" />
@@ -102,10 +113,10 @@ export function Header({
 
         {/* Center (PC >= 1024px only): minimal underline text navigation */}
         <nav
-          aria-label="メインナビゲーション"
+          aria-label={lang === 'en' ? 'Main navigation' : 'メインナビゲーション'}
           className="hidden h-full items-center gap-7 lg:flex"
         >
-          {DESKTOP_TABS.map((tab) => {
+          {desktopTabs.map((tab) => {
             const isActive = activeTab === tab.id
             return (
               <button

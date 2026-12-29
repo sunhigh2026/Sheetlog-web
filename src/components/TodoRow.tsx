@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { useI18n } from '../i18n/I18nContext'
 import { getPriorityMeta, type TodoItem } from '../types/sheetlog'
 import { formatTodoDueDate } from '../utils/date'
 
@@ -22,6 +23,7 @@ export function TodoRow({
   onEdit,
   onDelete,
 }: TodoRowProps) {
+  const { lang, t } = useI18n()
   const [phase, setPhase] = useState<'idle' | 'completing' | 'collapsing'>('idle')
   const [burstKey, setBurstKey] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -71,6 +73,13 @@ export function TodoRow({
   const showStruck = isCompleted || isAnimatingComplete
   const priorityMeta = getPriorityMeta(item.priority)
   const dueInfo = formatTodoDueDate(item.dueDate, today)
+  const dueLabel =
+    dueInfo && lang === 'en'
+      ? dueInfo.label
+          .replace('期限超過', 'Overdue')
+          .replace('今日', 'Today')
+          .replace('明日', 'Tomorrow')
+      : dueInfo?.label
   const hasMetadata = Boolean(priorityMeta || dueInfo || item.tags.length > 0)
 
   const handleCheckboxClick = () => {
@@ -127,10 +136,10 @@ export function TodoRow({
                 style={{ backgroundColor: isCompleted ? '#C8C5BC' : priorityMeta.color }}
                 aria-hidden="true"
               />
-              {priorityMeta.label}
+              {t.priorities[priorityMeta.value]}
             </span>
           )}
-          {dueInfo && (
+          {dueInfo && dueLabel && (
             <span
               className={`tabular-nums ${
                 dueInfo.isUrgent && !isCompleted
@@ -138,7 +147,7 @@ export function TodoRow({
                   : 'text-[#8A877F]'
               }`}
             >
-              {dueInfo.label}
+              {dueLabel}
             </span>
           )}
           {item.tags.map((tag) => (
@@ -177,11 +186,17 @@ export function TodoRow({
             type="button"
             onClick={handleCheckboxClick}
             aria-label={
-              phase === 'completing'
-                ? '完了を取り消す'
-                : isCompleted
-                  ? '未完了に戻す'
-                  : 'タスクを完了にする'
+              lang === 'en'
+                ? phase === 'completing'
+                  ? 'Undo completion'
+                  : isCompleted
+                    ? 'Mark as open'
+                    : 'Mark as done'
+                : phase === 'completing'
+                  ? '完了を取り消す'
+                  : isCompleted
+                    ? '未完了に戻す'
+                    : 'タスクを完了にする'
             }
             className="relative mt-[2px] flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/40"
           >
@@ -260,7 +275,7 @@ export function TodoRow({
               onClick={handleCheckboxClick}
               className="shrink-0 rounded px-1.5 py-0.5 text-[11.5px] font-medium text-[#5B7B6F] hover:bg-[#EEF3F1]"
             >
-              戻す
+              {t.todo.undo}
             </button>
           ) : (
             (onEdit || onDelete) && (
@@ -271,7 +286,7 @@ export function TodoRow({
                     setMenuOpen((v) => !v)
                     setConfirmDelete(false)
                   }}
-                  aria-label="ToDo操作メニュー"
+                  aria-label={lang === 'en' ? 'ToDo actions' : 'ToDo操作メニュー'}
                   aria-expanded={menuOpen}
                   className="flex h-6 w-6 items-center justify-center rounded-md text-[#C5C2BA] transition-colors hover:bg-[#F4F2EC] hover:text-[#78756E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35"
                 >
@@ -289,7 +304,9 @@ export function TodoRow({
                   >
                     {confirmDelete && onDelete ? (
                       <div className="px-2.5 py-1.5">
-                        <p className="mb-1.5 text-[11.5px] text-[#8E5332]">削除しますか？</p>
+                        <p className="mb-1.5 text-[11.5px] text-[#8E5332]">
+                          {lang === 'en' ? 'Delete task?' : '削除しますか？'}
+                        </p>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -300,7 +317,7 @@ export function TodoRow({
                             }}
                             className="flex-1 rounded-md px-2 py-1 text-[11.5px] text-[#78756E] hover:bg-[#FAF9F5]"
                           >
-                            中止
+                            {t.common.cancel}
                           </button>
                           <button
                             type="button"
@@ -312,7 +329,7 @@ export function TodoRow({
                             }}
                             className="flex-1 rounded-md bg-[#B85D4B] px-2 py-1 text-[11.5px] font-medium text-white hover:bg-[#A04E3E]"
                           >
-                            確定
+                            {t.common.delete}
                           </button>
                         </div>
                       </div>
@@ -328,7 +345,7 @@ export function TodoRow({
                             }}
                             className="flex w-full items-center px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
                           >
-                            編集する
+                            {t.common.edit}
                           </button>
                         )}
                         {onDelete && (
@@ -338,7 +355,7 @@ export function TodoRow({
                             onClick={() => setConfirmDelete(true)}
                             className="flex w-full items-center px-3 py-1.5 text-left text-[12.5px] text-[#B85D4B] hover:bg-[#FDF6F3]"
                           >
-                            削除する
+                            {t.common.delete}
                           </button>
                         )}
                       </>

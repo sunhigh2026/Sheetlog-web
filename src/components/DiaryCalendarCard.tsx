@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useI18n } from '../i18n/I18nContext'
 import type { DiaryEntry, MoodLevel } from '../types/sheetlog'
 import { getCalendarGrid, getDaysInMonth } from '../utils/date'
 import { MoodIcon } from './MoodIcons'
@@ -13,8 +14,6 @@ interface DiaryCalendarCardProps {
   onSelectFilledDate: (date: string) => void
   onSelectEmptyDate: (date: string) => void
 }
-
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
 
 interface DaySummary {
   count: number
@@ -51,10 +50,40 @@ export function DiaryCalendarCard({
   onSelectFilledDate,
   onSelectEmptyDate,
 }: DiaryCalendarCardProps) {
+  const { lang } = useI18n()
   const [expanded, setExpanded] = useState(true)
   const todayYear = Number(today.slice(0, 4))
   const todayMonth = Number(today.slice(5, 7)) - 1
   const isCurrentMonth = viewYear === todayYear && viewMonth === todayMonth
+
+  const weekdays = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'ja-JP', {
+      weekday: 'short',
+      timeZone: 'UTC',
+    })
+    // 2023-01-01 was a Sunday
+    return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2023, 0, 1 + i))))
+  }, [lang])
+
+  const monthHeading = useMemo(() => {
+    if (lang === 'en') {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(viewYear, viewMonth, 1)))
+    }
+    return `${viewYear}年 ${viewMonth + 1}月`
+  }, [lang, viewYear, viewMonth])
+
+  const shortMonthLabel = useMemo(() => {
+    if (lang === 'en') {
+      return new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(
+        new Date(Date.UTC(viewYear, viewMonth, 1)),
+      )
+    }
+    return `${viewMonth + 1}月`
+  }, [lang, viewYear, viewMonth])
 
   const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`
 
@@ -88,14 +117,17 @@ export function DiaryCalendarCard({
   }
 
   return (
-    <section aria-label="月間カレンダー" className="paper-card p-4">
+    <section
+      aria-label={lang === 'en' ? 'Monthly calendar' : '月間カレンダー'}
+      className="paper-card p-4"
+    >
       {/* Header row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
-            aria-label="前の月"
+            aria-label={lang === 'en' ? 'Previous month' : '前の月'}
             className="flex h-7 w-7 items-center justify-center rounded-full text-[#78756E] transition-colors hover:bg-[#F3F1EB] hover:text-[#232220]"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -103,12 +135,12 @@ export function DiaryCalendarCard({
             </svg>
           </button>
           <span className="min-w-[92px] text-center text-[13.5px] font-medium tabular-nums text-[#232220]">
-            {viewYear}年 {viewMonth + 1}月
+            {monthHeading}
           </span>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
-            aria-label="次の月"
+            aria-label={lang === 'en' ? 'Next month' : '次の月'}
             className="flex h-7 w-7 items-center justify-center rounded-full text-[#78756E] transition-colors hover:bg-[#F3F1EB] hover:text-[#232220]"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -124,14 +156,22 @@ export function DiaryCalendarCard({
               onClick={() => onChangeMonth(todayYear, todayMonth)}
               className="rounded-full bg-[#EFEDE7] px-2.5 py-0.5 text-[11px] text-[#78756E] transition-colors hover:bg-[#E5E2DA] hover:text-[#232220]"
             >
-              今月
+              {lang === 'en' ? 'Today' : '今月'}
             </button>
           )}
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
-            aria-label={expanded ? 'カレンダーを折りたたむ' : 'カレンダーを開く'}
+            aria-label={
+              lang === 'en'
+                ? expanded
+                  ? 'Collapse calendar'
+                  : 'Expand calendar'
+                : expanded
+                  ? 'カレンダーを折りたたむ'
+                  : 'カレンダーを開く'
+            }
             className="flex h-7 w-7 items-center justify-center rounded-full text-[#8A877F] transition-colors hover:bg-[#F3F1EB] hover:text-[#232220]"
           >
             <svg
@@ -154,9 +194,19 @@ export function DiaryCalendarCard({
       {/* Writing rate progress bar */}
       <div className="mt-3">
         <div className="flex items-center justify-between text-[11.5px] text-[#78756E]">
-          <span>{isCurrentMonth ? '今月の記入率' : `${viewMonth + 1}月の記入率`}</span>
+          <span>
+            {lang === 'en'
+              ? isCurrentMonth
+                ? 'This month'
+                : `${shortMonthLabel} activity`
+              : isCurrentMonth
+                ? '今月の記入率'
+                : `${shortMonthLabel}の記入率`}
+          </span>
           <span className="tabular-nums">
-            {isCurrentMonth ? '今月' : `${viewMonth + 1}月`} {filledDays} / {totalDays}日（{ratePercent}%）
+            {lang === 'en'
+              ? `${filledDays} / ${totalDays} days (${ratePercent}%)`
+              : `${isCurrentMonth ? '今月' : shortMonthLabel} ${filledDays} / ${totalDays}日（${ratePercent}%）`}
           </span>
         </div>
         <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE4]">
@@ -171,7 +221,7 @@ export function DiaryCalendarCard({
       {expanded && (
         <div className="mt-3.5 border-t border-[#F0EEE7] pt-3">
           <div className="grid grid-cols-7 pb-1 text-center text-[10.5px] text-[#A5A29A]">
-            {WEEKDAYS.map((wd) => (
+            {weekdays.map((wd) => (
               <span key={wd}>{wd}</span>
             ))}
           </div>
@@ -201,9 +251,13 @@ export function DiaryCalendarCard({
                     info ? onSelectFilledDate(cell.date) : onSelectEmptyDate(cell.date)
                   }
                   title={
-                    info
-                      ? `${cell.date}（${info.count}件の記録で絞り込み）`
-                      : `${cell.date}（この日の日記を書く）`
+                    lang === 'en'
+                      ? info
+                        ? `${cell.date} (filter ${info.count} entries)`
+                        : `${cell.date} (write entry)`
+                      : info
+                        ? `${cell.date}（${info.count}件の記録で絞り込み）`
+                        : `${cell.date}（この日の日記を書く）`
                   }
                   className={`relative flex h-[46px] flex-col items-center justify-between rounded-[10px] py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B7B6F]/35 ${
                     isSelected
@@ -255,7 +309,9 @@ export function DiaryCalendarCard({
             })}
           </div>
           <p className="mt-2 text-right text-[10.5px] text-[#A5A29A]">
-            記入日タップで絞込 ／ 未記入日タップで新規作成
+            {lang === 'en'
+              ? 'Tap filled day to filter · Tap empty day to write'
+              : '記入日タップで絞込 ／ 未記入日タップで新規作成'}
           </p>
         </div>
       )}
