@@ -41,9 +41,9 @@ function getRepresentativeMood(entries: DiaryEntry[]): MoodLevel | null {
 }
 
 function getHeatmapBgClass(count: number): string {
-  if (count >= 4) return 'bg-[#C2DEC9] hover:bg-[#B4D5BC]'
-  if (count >= 2) return 'bg-[#DCECE1] hover:bg-[#CEE3D4]'
-  if (count === 1) return 'bg-[#EFF6F1] hover:bg-[#E2EFE6]'
+  if (count >= 4) return 'bg-[#DDD2BE] hover:bg-[#D2C5AE]'
+  if (count >= 2) return 'bg-[#EAE3D5] hover:bg-[#E1D8C7]'
+  if (count === 1) return 'bg-[#F5F2EB] hover:bg-[#ECE7DC]'
   return 'hover:bg-[#FAF9F5]'
 }
 
@@ -323,17 +323,17 @@ export function DiaryCalendarCard({
             >
               <span>{lang === 'en' ? 'Less' : '少'}</span>
               <span
-                className="h-2.5 w-2.5 rounded-[3px] border border-[#1D6F42]/15 bg-[#EFF6F1]"
+                className="h-2.5 w-2.5 rounded-[3px] border border-[#E6E2D8] bg-[#F5F2EB]"
                 title={lang === 'en' ? '1 entry' : '1件'}
                 aria-hidden="true"
               />
               <span
-                className="h-2.5 w-2.5 rounded-[3px] border border-[#1D6F42]/15 bg-[#DCECE1]"
+                className="h-2.5 w-2.5 rounded-[3px] border border-[#E6E2D8] bg-[#EAE3D5]"
                 title={lang === 'en' ? '2–3 entries' : '2〜3件'}
                 aria-hidden="true"
               />
               <span
-                className="h-2.5 w-2.5 rounded-[3px] border border-[#1D6F42]/15 bg-[#C2DEC9]"
+                className="h-2.5 w-2.5 rounded-[3px] border border-[#E6E2D8] bg-[#DDD2BE]"
                 title={lang === 'en' ? '4+ entries' : '4件以上'}
                 aria-hidden="true"
               />
