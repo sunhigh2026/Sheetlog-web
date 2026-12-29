@@ -135,9 +135,25 @@ export function formatSlashDate(dateStr: string): string {
 export function formatTodoDueDate(
   dueDate: string | null | undefined,
   today = getTodayDateString(),
+  lang: 'ja' | 'en' = 'ja',
 ): { label: string; isUrgent: boolean; isOverdue: boolean; isToday: boolean } | null {
   if (!dueDate) return null
   const short = formatShortDate(dueDate)
+  if (lang === 'en') {
+    const { year, month, day } = parseDateParts(dueDate)
+    const dt = new Date(year, month - 1, day)
+    const wdEn = Number.isNaN(dt.getTime())
+      ? ''
+      : new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(dt)
+    const withDayEn = wdEn ? `${short} (${wdEn})` : short
+    if (dueDate < today) {
+      return { label: `Overdue ${withDayEn}`, isUrgent: true, isOverdue: true, isToday: false }
+    }
+    if (dueDate === today) {
+      return { label: `Today ${withDayEn}`, isUrgent: true, isOverdue: false, isToday: true }
+    }
+    return { label: withDayEn, isUrgent: false, isOverdue: false, isToday: false }
+  }
   const wd = getJapaneseWeekday(dueDate)
   const withDay = `${short}（${wd}）`
   if (dueDate < today) {

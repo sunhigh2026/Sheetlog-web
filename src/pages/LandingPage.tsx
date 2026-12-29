@@ -705,6 +705,86 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     )
   }
 
+  // Keep built-in demo samples synchronized when the user toggles JA <-> EN
+  useEffect(() => {
+    const isEnNow = lang === 'en'
+    const jaTagsSet = new Set(DEFAULT_DEMO_TAGS_JA)
+    const enTagsSet = new Set(DEFAULT_DEMO_TAGS_EN)
+    setAvailableTags((prev) => {
+      const custom = prev.filter((tag) => !jaTagsSet.has(tag) && !enTagsSet.has(tag))
+      return [...(isEnNow ? DEFAULT_DEMO_TAGS_EN : DEFAULT_DEMO_TAGS_JA), ...custom]
+    })
+
+    setDemoDiaryRows((prev) =>
+      prev.map((row) => {
+        if (row.id === 'd-2') {
+          return isEnNow
+            ? {
+                ...row,
+                text: 'Morning coffee tasted great. Ready for a calm start today.',
+                tags: ['daily'],
+              }
+            : {
+                ...row,
+                text: '朝のコーヒーがおいしい。今日もいいペースで始められそう。',
+                tags: ['日常'],
+              }
+        }
+        if (row.id === 'd-1') {
+          return isEnNow
+            ? {
+                ...row,
+                text: 'Love having my journal live inside my own Google Sheet.',
+                tags: ['learning'],
+              }
+            : {
+                ...row,
+                text: '自分のスプレッドシートに残る日記、安心感がすごい。',
+                tags: ['学び'],
+              }
+        }
+        return row
+      }),
+    )
+
+    setDemoTodoRows((prev) =>
+      prev.map((row) => {
+        if (row.id === 't-2') {
+          return isEnNow
+            ? { ...row, text: 'Add Logpia to phone Home Screen', tags: ['work'] }
+            : { ...row, text: 'スマホのホーム画面にLogpiaを追加', tags: ['仕事'] }
+        }
+        if (row.id === 't-1') {
+          return isEnNow
+            ? { ...row, text: 'Do a monthly recap with Gemini', tags: ['daily'] }
+            : { ...row, text: '月末にGeminiで今月の振り返りをする', tags: ['日常'] }
+        }
+        return row
+      }),
+    )
+
+    setBentoTodos((prev) =>
+      prev.map((item) => {
+        if (item.id === 'bt-1') {
+          return isEnNow
+            ? { ...item, content: 'Sort weekend grocery list', tags: ['shopping'] }
+            : { ...item, content: '週末の買い物メモ整理', tags: ['買い物'] }
+        }
+        if (item.id === 'bt-2') {
+          return isEnNow
+            ? { ...item, content: 'Run monthly journal recap', tags: ['review'] }
+            : { ...item, content: '月末の振り返りをする', tags: ['振り返り'] }
+        }
+        if (item.id === 'bt-3') {
+          return isEnNow
+            ? { ...item, content: 'Add Logpia to Home Screen', tags: ['setup'] }
+            : { ...item, content: 'ホーム画面にLogpia追加', tags: ['設定'] }
+        }
+        return item
+      }),
+    )
+  }, [lang])
+
   // AI scenario tabs & FAQ accordion (default open: Google Drive permissions Q&A)
   const [activeAiId, setActiveAiId] = useState<string>('monthly')
   const activeScenario =

@@ -72,14 +72,8 @@ export function TodoRow({
   const showChecked = isCompleted || isAnimatingComplete
   const showStruck = isCompleted || isAnimatingComplete
   const priorityMeta = getPriorityMeta(item.priority)
-  const dueInfo = formatTodoDueDate(item.dueDate, today)
-  const dueLabel =
-    dueInfo && lang === 'en'
-      ? dueInfo.label
-          .replace('期限超過', 'Overdue')
-          .replace('今日', 'Today')
-          .replace('明日', 'Tomorrow')
-      : dueInfo?.label
+  const dueInfo = formatTodoDueDate(item.dueDate, today, lang)
+  const dueLabel = dueInfo?.label
   const hasMetadata = Boolean(priorityMeta || dueInfo || item.tags.length > 0)
 
   const handleCheckboxClick = () => {
