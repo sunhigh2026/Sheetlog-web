@@ -976,17 +976,17 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               <p className="text-base sm:text-[17px] text-[#555C57] leading-relaxed mb-7">
                 {isEn ? (
                   <>
-                    Capture 1-line notes and ToDos the moment they come to mind. Nothing is stored
-                    on our servers — everything saves directly to{' '}
+                    Journal, quick note, or task — empty your head without sorting first. Nothing is
+                    stored on our servers; everything saves directly to{' '}
                     <strong className="font-semibold text-[#1F2421]">your own Google Drive</strong>.
                   </>
                 ) : (
                   <>
-                    思いついた1行日記も、今日のToDoも。開発者のサーバーには保存せず、ブラウザからそのまま
+                    日記なのか、メモなのか、タスクなのか。迷わず頭の中をそのまま外に出せる場所。開発者のサーバーには保存せず、ブラウザから
                     <strong className="font-semibold text-[#1F2421]">
                       あなた自身のGoogleドライブ
                     </strong>
-                    に自動でたまる安心の日記帳です。
+                    に自動でたまる日記帳です。
                   </>
                 )}
               </p>
@@ -1621,15 +1621,17 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[#1D6F42] text-[11px] font-medium mb-3">
                     <CheckCircle2Icon className="w-3.5 h-3.5" />
-                    <span>{isEn ? '1-tap switch' : '1タップ切替'}</span>
+                    <span>{isEn ? 'Capture without sorting' : '迷わず全部出せる'}</span>
                   </div>
                   <h3 className="text-lg font-bold text-[#1F2421] mb-1.5">
-                    {isEn ? 'Diary & ToDo in one place' : '日記もToDoも1タップ切替'}
+                    {isEn
+                      ? 'Diary, notes, and ToDos from one box'
+                      : '日記もメモもToDoも、ひとつの入力欄から'}
                   </h3>
                   <p className="text-sm text-[#555C57] leading-relaxed">
                     {isEn
-                      ? 'Capture thoughts as journal entries or tasks with due dates and priorities — and convert anytime.'
-                      : '思いついたメモを日記にも、期限・優先度つきのToDoにも。後から変換もできます。'}
+                      ? 'Don’t stop to ask “is this a journal entry or a task?” Just type what’s in your head — switch between Diary and ToDo in one tap, or convert later.'
+                      : '「これは日記？タスク？」と考える前に、まず頭の中をそのまま入力。1タップで日記とToDoを切り替えられ、書いたあとからの変換もできます。'}
                   </p>
                 </div>
 
