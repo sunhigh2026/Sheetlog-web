@@ -1,5 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isLocalhostHostname, trackEvent } from '../src/utils/analytics'
+import {
+  GA_EXCLUDE_STORAGE_KEY,
+  applyAnalyticsExcludeParam,
+  isAnalyticsExcluded,
+  isLocalhostHostname,
+  trackEvent,
+} from '../src/utils/analytics'
+
+function createMemoryStorage() {
+  const store = new Map<string, string>()
+  return {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v)
+    },
+    removeItem: (k: string) => {
+      store.delete(k)
+    },
+  }
+}
 
 describe('analytics', () => {
   const originalWindow = globalThis.window
@@ -61,5 +80,57 @@ describe('analytics', () => {
       throw new Error('blocked')
     })
     expect(() => trackEvent('todo_create')).not.toThrow()
+  })
+
+  it('toggles logpia_exclude_ga via ?exclude_ga=1/0 and strips query param', () => {
+    const localStorage = createMemoryStorage()
+    const replaceState = vi.fn()
+
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        location: { href: 'https://logpia.hidapia.com/app?exclude_ga=1&tab=home#top', hostname: 'logpia.hidapia.com' },
+        localStorage,
+        history: { replaceState },
+      },
+      configurable: true,
+      writable: true,
+    })
+
+    expect(applyAnalyticsExcludeParam()).toBe('excluded')
+    expect(localStorage.getItem(GA_EXCLUDE_STORAGE_KEY)).toBe('true')
+    expect(isAnalyticsExcluded()).toBe(true)
+    expect(replaceState).toHaveBeenCalledWith({}, '', '/app?tab=home#top')
+
+    const gtag = vi.fn()
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        location: { href: 'https://logpia.hidapia.com/', hostname: 'logpia.hidapia.com' },
+        localStorage,
+        history: { replaceState },
+        gtag,
+      },
+      configurable: true,
+      writable: true,
+    })
+    trackEvent('log_submit')
+    expect(gtag).not.toHaveBeenCalled()
+
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        location: { href: 'https://logpia.hidapia.com/?exclude_ga=0', hostname: 'logpia.hidapia.com' },
+        localStorage,
+        history: { replaceState },
+        gtag,
+      },
+      configurable: true,
+      writable: true,
+    })
+    expect(applyAnalyticsExcludeParam()).toBe('resumed')
+    expect(localStorage.getItem(GA_EXCLUDE_STORAGE_KEY)).toBeNull()
+    expect(isAnalyticsExcluded()).toBe(false)
+    expect(replaceState).toHaveBeenLastCalledWith({}, '', '/')
+
+    trackEvent('log_submit')
+    expect(gtag).toHaveBeenCalledWith('event', 'log_submit')
   })
 })
