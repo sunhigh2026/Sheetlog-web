@@ -34,6 +34,9 @@ export function withSecurityHeaders(request: Request, response: Response): Respo
   if (isSecureRequest(request)) {
     headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
   }
+  if (new URL(request.url).hostname === 'dev.logpia.hidapia.com') {
+    headers.set('X-Robots-Tag', 'noindex, nofollow')
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
