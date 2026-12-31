@@ -115,6 +115,45 @@ export function formatCompletedAtShort(
 }
 
 /**
+ * Same day-of-month in the previous month (`YYYY-MM-DD`).
+ * Returns `null` when that calendar date does not exist (e.g. Mar 31 -> Feb, Dec 31 -> Nov).
+ * Safely rolls back across January -> December of the previous year.
+ */
+export function getPreviousMonthSameDate(dateStr: string): string | null {
+  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (year < 1970 || month < 1 || month > 12 || day < 1 || day > 31) return null
+
+  const prevYear = month === 1 ? year - 1 : year
+  const prevMonth = month === 1 ? 12 : month - 1
+  if (prevYear < 1970) return null
+  const maxDay = getDaysInMonth(prevYear, prevMonth - 1)
+  if (day > maxDay) return null
+  return `${prevYear}-${pad2(prevMonth)}-${pad2(day)}`
+}
+
+/**
+ * Same month and day in the previous year (`YYYY-MM-DD`).
+ * Returns `null` when that calendar date does not exist (e.g. leap day Feb 29 -> non-leap year).
+ */
+export function getPreviousYearSameDate(dateStr: string): string | null {
+  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const prevYear = year - 1
+  if (prevYear < 1970 || month < 1 || month > 12 || day < 1 || day > 31) return null
+
+  const maxDay = getDaysInMonth(prevYear, month - 1)
+  if (day > maxDay) return null
+  return `${prevYear}-${pad2(month)}-${pad2(day)}`
+}
+
+/**
  * Upcoming Sunday (returns today if today is Sunday).
  */
 export function getWeekendDateString(today = getTodayDateString()): string {

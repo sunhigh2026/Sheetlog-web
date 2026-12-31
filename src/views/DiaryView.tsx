@@ -16,6 +16,8 @@ interface DiaryViewProps {
   today: string
   diary: DiaryEntry[]
   availableTags: string[]
+  initialDate?: string | null
+  onConsumeInitialDate?: () => void
   onEditDiary: (entry: DiaryEntry) => void
   onDeleteDiary: (id: string) => void
   onComposeForDate: (date: string) => void
@@ -47,6 +49,8 @@ export function DiaryView({
   today,
   diary,
   availableTags,
+  initialDate,
+  onConsumeInitialDate,
   onEditDiary,
   onDeleteDiary,
   onComposeForDate,
@@ -54,12 +58,29 @@ export function DiaryView({
   onNotify,
 }: DiaryViewProps) {
   const { lang, t } = useI18n()
-  const [viewYear, setViewYear] = useState<number>(() => Number(today.slice(0, 4)))
-  const [viewMonth, setViewMonth] = useState<number>(() => Number(today.slice(5, 7)) - 1)
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [viewYear, setViewYear] = useState<number>(() =>
+    initialDate ? Number(initialDate.slice(0, 4)) : Number(today.slice(0, 4)),
+  )
+  const [viewMonth, setViewMonth] = useState<number>(() =>
+    initialDate ? Number(initialDate.slice(5, 7)) - 1 : Number(today.slice(5, 7)) - 1,
+  )
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => initialDate ?? null)
   const [query, setQuery] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [activeMood, setActiveMood] = useState<MoodLevel | null>(null)
+
+  useEffect(() => {
+    if (!initialDate) return
+    const targetYear = Number(initialDate.slice(0, 4))
+    const targetMonth = Number(initialDate.slice(5, 7)) - 1
+    if (Number.isInteger(targetYear) && Number.isInteger(targetMonth)) {
+      setViewYear(targetYear)
+      setViewMonth(targetMonth)
+      setSelectedDate(initialDate)
+      onRequestLoadYear(targetYear)
+    }
+    onConsumeInitialDate?.()
+  }, [initialDate, onConsumeInitialDate, onRequestLoadYear])
 
   const [copyMenuOpen, setCopyMenuOpen] = useState(false)
   const copyMenuRef = useRef<HTMLDivElement | null>(null)

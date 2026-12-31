@@ -184,6 +184,8 @@ export function useSheetLog() {
   const lastAutoSyncAtRef = useRef(0)
   const pushTimerRef = useRef<number | null>(null)
   const loadedYearsRef = useRef<Set<number>>(new Set())
+  const availableYearsRef = useRef<Set<number>>(new Set())
+  const prevYearPrefetchedRef = useRef<Set<number>>(new Set())
   const firstSetupTrackedRef = useRef(false)
   const togglingTodoIdsRef = useRef<Set<string>>(new Set())
   const repeatSpawnMapRef = useRef<Map<string, string>>(new Map())
@@ -328,7 +330,38 @@ export function useSheetLog() {
         setHasLegacyTabs(Boolean(payload.hasLegacyTabs))
       }
       loadedYearsRef.current.add(payload.year)
+      if (Array.isArray(payload.availableYears)) {
+        availableYearsRef.current = new Set(payload.availableYears)
+      }
       lastAutoSyncAtRef.current = Date.now()
+
+      // Non-blocking, strictly read-only prefetch of previous year for the "On This Day" card.
+      // Never runs if Logpia (year - 1) does not exist in Drive (zero empty files created).
+      if (payload.year === currentYearRef.current) {
+        const prevYear = payload.year - 1
+        if (
+          availableYearsRef.current.has(prevYear) &&
+          !loadedYearsRef.current.has(prevYear) &&
+          !prevYearPrefetchedRef.current.has(prevYear) &&
+          userRef.current &&
+          (typeof navigator === 'undefined' || navigator.onLine)
+        ) {
+          prevYearPrefetchedRef.current.add(prevYear)
+          void pullYearFromServer(prevYear, false)
+            .then((prevPayload) => {
+              if (!userRef.current) return
+              const { diary: remotePrevDiary } = splitSyncRecords(prevPayload.records)
+              const pendingDiary = computeStillPendingIds(diaryRef.current, new Map())
+              setDiary((prev) =>
+                mergeYearDiary(prev, prevYear, remotePrevDiary, new Map(), pendingDiary),
+              )
+              loadedYearsRef.current.add(prevYear)
+            })
+            .catch(() => {
+              // Best-effort background read: never interrupt home screen or composer
+            })
+        }
+      }
 
       // If any item was edited mid-flight or left in another batch, queue a follow-up push
       if (stillPendingDiary.size > 0 || stillPendingTodos.size > 0) {
@@ -491,6 +524,8 @@ export function useSheetLog() {
             setLastSyncedAt(null)
             setHasLegacyTabs(false)
             loadedYearsRef.current.clear()
+    availableYearsRef.current.clear()
+    prevYearPrefetchedRef.current.clear()
           }
           if (me.user.email) {
             saveLastEmail(me.user.email)
@@ -1174,6 +1209,8 @@ export function useSheetLog() {
     setJustCreatedFirstLocal(false)
     setHasLegacyTabs(false)
     loadedYearsRef.current.clear()
+    availableYearsRef.current.clear()
+    prevYearPrefetchedRef.current.clear()
   }, [])
 
   const visibleDiary = useMemo(

@@ -30,6 +30,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
 
   const [composerKey, setComposerKey] = useState(0)
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined)
+  const [diaryInitialDate, setDiaryInitialDate] = useState<string | null>(null)
 
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const toastTimerRef = useRef<number | null>(null)
@@ -331,6 +332,11 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             onDeleteTodo={handleDeleteTodo}
             onOpenTodoTab={() => selectTab('todo')}
             onOpenDiaryTab={() => selectTab('diary')}
+            onOpenDiaryDate={(date) => {
+              setDiaryInitialDate(date)
+              selectTab('diary')
+              window.scrollTo({ top: 0, behavior: 'auto' })
+            }}
           />
         )}
 
@@ -339,6 +345,8 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             today={sheetLog.today}
             diary={sheetLog.diary}
             availableTags={sheetLog.allTags}
+            initialDate={diaryInitialDate}
+            onConsumeInitialDate={() => setDiaryInitialDate(null)}
             onEditDiary={setEditingDiary}
             onDeleteDiary={handleDeleteDiary}
             onComposeForDate={handleComposeForDate}
