@@ -146,6 +146,8 @@ describe('bilingual Google Sheets schema compatibility', () => {
       '未完了',
       '2026-12-30',
       '高',
+      '',
+      '',
     ])
     const parsedTodo = todoFromRow(
       jaTodoRow,
@@ -161,6 +163,8 @@ describe('bilingual Google Sheets schema compatibility', () => {
       status: '未完了',
       dueDate: '2026-12-30',
       priority: 'high',
+      completedAt: null,
+      repeat: null,
     })
   })
 
@@ -205,6 +209,8 @@ describe('bilingual Google Sheets schema compatibility', () => {
       status: '完了',
       priority: 'medium',
       dueDate: '2026-12-31',
+      completedAt: '2026-12-30 14:20',
+      repeat: 'weekly',
       tags: ['health'],
       body: 'Book dentist',
       updatedAt: SYNCED_AT,
@@ -220,6 +226,8 @@ describe('bilingual Google Sheets schema compatibility', () => {
       'Done',
       '2026-12-31',
       'Medium',
+      '2026-12-30 14:20',
+      'Weekly',
     ])
     const parsedTodos = parseTodoSheetRows([[...TODO_HEADERS_EN], enTodoRow], 2026, SYNCED_AT)
     expect(parsedTodos[0]).toMatchObject({
@@ -229,6 +237,8 @@ describe('bilingual Google Sheets schema compatibility', () => {
       status: '完了',
       dueDate: '2026-12-31',
       priority: 'medium',
+      completedAt: '2026-12-30 14:20',
+      repeat: 'weekly',
     })
   })
 })

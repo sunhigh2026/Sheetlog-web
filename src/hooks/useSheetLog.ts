@@ -53,11 +53,13 @@ import {
   type SyncRecord,
   type TodoItem,
   type TodoPriority,
+  type TodoRepeat,
   type TodoStatus,
 } from '../types/sheetlog'
 import {
   generateUuid,
   getJapaneseWeekday,
+  getNextRepeatDate,
   getNowDateTime,
   getTodayDateString,
   getYearFromDateString,
@@ -83,6 +85,7 @@ export interface AddTodoInput {
   createdAt: string
   priority?: TodoPriority | null
   dueDate?: string | null
+  repeat?: TodoRepeat | null
   tags: string[]
   content: string
 }
@@ -182,6 +185,8 @@ export function useSheetLog() {
   const pushTimerRef = useRef<number | null>(null)
   const loadedYearsRef = useRef<Set<number>>(new Set())
   const firstSetupTrackedRef = useRef(false)
+  const togglingTodoIdsRef = useRef<Set<string>>(new Set())
+  const repeatSpawnMapRef = useRef<Map<string, string>>(new Map())
 
   useEffect(() => {
     diaryRef.current = diary
@@ -729,6 +734,8 @@ export function useSheetLog() {
         status: '未完了',
         priority: input.priority ?? null,
         dueDate: input.dueDate ?? null,
+        completedAt: null,
+        repeat: input.repeat ?? null,
         tags: input.tags,
         content: cleanedContent,
         updatedAt: new Date().toISOString(),
@@ -751,22 +758,38 @@ export function useSheetLog() {
         status: TodoStatus
         priority: TodoPriority | null
         dueDate: string | null
+        completedAt: string | null
+        repeat: TodoRepeat | null
         tags: string[]
         content: string
       }>,
       overrideNextId?: string,
     ) => {
-      const nowIso = new Date().toISOString()
+      const now = getNowDateTime()
+      const nowIso = now.iso
       setTodos((prev) =>
         prev.map((t) => {
           if (t.id !== id) return t
           const nextId = overrideNextId ?? (t.missingSheetId ? generateUuid() : t.id)
+          const nextStatus = patch.status ?? t.status
+          let nextCompletedAt: string | null
+          if (patch.completedAt !== undefined) {
+            nextCompletedAt = nextStatus === '完了' ? patch.completedAt : null
+          } else if (nextStatus === '未完了') {
+            nextCompletedAt = null
+          } else if (t.status !== '完了' && nextStatus === '完了') {
+            nextCompletedAt = now.createdAt
+          } else {
+            nextCompletedAt = t.completedAt ?? null
+          }
           return {
             ...t,
             id: nextId,
-            status: patch.status ?? t.status,
+            status: nextStatus,
             priority: patch.priority !== undefined ? patch.priority : t.priority,
             dueDate: patch.dueDate !== undefined ? patch.dueDate : t.dueDate,
+            completedAt: nextCompletedAt,
+            repeat: patch.repeat !== undefined ? patch.repeat : (t.repeat ?? null),
             tags: patch.tags ?? t.tags,
             content: patch.content !== undefined ? patch.content.trim() : t.content,
             updatedAt: nowIso,
@@ -788,17 +811,131 @@ export function useSheetLog() {
   const toggleTodoStatus = useCallback(
     async (
       id: string,
-    ): Promise<{ nextId: string; previousStatus: TodoStatus; nextStatus: TodoStatus } | null> => {
+    ): Promise<{
+      nextId: string
+      previousStatus: TodoStatus
+      nextStatus: TodoStatus
+      spawnedNextId?: string | null
+      spawnedDueDate?: string | null
+    } | null> => {
+      if (togglingTodoIdsRef.current.has(id)) return null
       const target = todosRef.current.find((t) => t.id === id)
       if (!target) return null
-      const previousStatus = target.status
-      const nextStatus: TodoStatus = previousStatus === '完了' ? '未完了' : '完了'
-      const nextId = target.missingSheetId ? generateUuid() : target.id
-      await updateTodoItem(id, { status: nextStatus }, nextId)
-      trackEvent('todo_toggle')
-      return { nextId, previousStatus, nextStatus }
+
+      togglingTodoIdsRef.current.add(id)
+      try {
+        const previousStatus = target.status
+        const nextStatus: TodoStatus = previousStatus === '完了' ? '未完了' : '完了'
+        const nextId = target.missingSheetId ? generateUuid() : target.id
+        const now = getNowDateTime()
+        const nowIso = now.iso
+
+        if (nextStatus === '完了') {
+          const completedAt = now.createdAt
+          let spawnedTodo: TodoItem | null = null
+          if (target.repeat) {
+            const baseDate = target.dueDate || now.date
+            const nextDueDate = getNextRepeatDate(baseDate, target.repeat)
+            const nextCreatedAt = now.createdAt
+            spawnedTodo = {
+              id: generateUuid(),
+              type: 'todo',
+              createdAt: nextCreatedAt,
+              status: '未完了',
+              priority: target.priority ?? null,
+              dueDate: nextDueDate,
+              completedAt: null,
+              repeat: target.repeat,
+              tags: [...target.tags],
+              content: target.content,
+              updatedAt: nowIso,
+              syncStatus: 'pending',
+              sheetYear: getYearFromDateString(nextCreatedAt),
+              sheetTab: target.sheetTab ?? TODO_SHEET_TITLE,
+            }
+            repeatSpawnMapRef.current.set(nextId, spawnedTodo.id)
+          }
+
+          setTodos((prev) => {
+            const updated = prev.map((t) => {
+              if (t.id !== id) return t
+              return {
+                ...t,
+                id: nextId,
+                status: '完了' as TodoStatus,
+                completedAt,
+                updatedAt: nowIso,
+                syncStatus: 'pending' as const,
+                sheetYear:
+                  t.sheetYear ??
+                  (t.createdAt ? getYearFromDateString(t.createdAt) : currentYearRef.current),
+                sheetTab: t.sheetTab ?? TODO_SHEET_TITLE,
+                missingSheetId: false,
+                originalBody: t.originalBody ?? (t.missingSheetId ? t.content : undefined),
+              }
+            })
+            if (spawnedTodo && !updated.some((t) => t.id === spawnedTodo!.id)) {
+              return [spawnedTodo, ...updated]
+            }
+            return updated
+          })
+          scheduleDebouncedPush()
+          trackEvent('todo_toggle')
+          return {
+            nextId,
+            previousStatus,
+            nextStatus,
+            spawnedNextId: spawnedTodo?.id ?? null,
+            spawnedDueDate: spawnedTodo?.dueDate ?? null,
+          }
+        }
+
+        // Reopening: clear completedAt, and if this item just spawned a next occurrence in this session, remove it cleanly
+        const spawnedIdToRemove = repeatSpawnMapRef.current.get(id) ?? null
+        if (spawnedIdToRemove) {
+          repeatSpawnMapRef.current.delete(id)
+        }
+        const isConnected = Boolean(userRef.current)
+        setTodos((prev) => {
+          const mapped = prev.map((t) => {
+            if (t.id === id) {
+              return {
+                ...t,
+                id: nextId,
+                status: '未完了' as TodoStatus,
+                completedAt: null,
+                updatedAt: nowIso,
+                syncStatus: 'pending' as const,
+                sheetYear:
+                  t.sheetYear ??
+                  (t.createdAt ? getYearFromDateString(t.createdAt) : currentYearRef.current),
+                sheetTab: t.sheetTab ?? TODO_SHEET_TITLE,
+                missingSheetId: false,
+                originalBody: t.originalBody ?? (t.missingSheetId ? t.content : undefined),
+              }
+            }
+            if (spawnedIdToRemove && t.id === spawnedIdToRemove && isConnected) {
+              return {
+                ...t,
+                updatedAt: nowIso,
+                syncStatus: 'deleted' as const,
+              }
+            }
+            return t
+          })
+          if (spawnedIdToRemove && !isConnected) {
+            return mapped.filter((t) => t.id !== spawnedIdToRemove)
+          }
+          return mapped
+        })
+        scheduleDebouncedPush()
+        trackEvent('todo_toggle')
+        return { nextId, previousStatus, nextStatus }
+      } finally {
+        togglingTodoIdsRef.current.delete(id)
+      }
     },
-    [updateTodoItem],
+    [scheduleDebouncedPush],
   )
 
   const deleteTodoItem = useCallback(

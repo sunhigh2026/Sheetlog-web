@@ -84,7 +84,14 @@ export interface AppTranslation {
     guestInlineNote: string
     dueDate: string
     priority: string
+    repeat: string
     clearDate: string
+  }
+  repeatLabels: {
+    none: string
+    daily: string
+    weekly: string
+    monthly: string
   }
   home: {
     todaysLog: string
@@ -137,6 +144,8 @@ export interface AppTranslation {
     convertToDiary: string
     convertedToDiary: string
     completedToast: string
+    completedRepeatToast: (nextDue: string) => string
+    completedAtLabel: (formatted: string) => string
     reopenedToast: string
     undo: string
   }
@@ -152,6 +161,7 @@ export interface AppTranslation {
     moodLabel: string
     dueLabel: string
     priorityLabel: string
+    repeatLabel: string
     statusLabel: string
     statusOpen: string
     statusDone: string
@@ -329,7 +339,14 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       guestInlineNote: '※今はブラウザに一時保存されます（データ消去で消えます）。あとからGoogle連携へ引き継げます。',
       dueDate: '期限',
       priority: '優先度',
+      repeat: '繰返',
       clearDate: '解除',
+    },
+    repeatLabels: {
+      none: 'なし',
+      daily: '毎日',
+      weekly: '毎週',
+      monthly: '毎月',
     },
     home: {
       todaysLog: '今日のログ',
@@ -382,6 +399,8 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       convertToDiary: '日記に変換',
       convertedToDiary: '日記へ移動しました',
       completedToast: '完了にしました',
+      completedRepeatToast: (nextDue) => `完了にしました（次回 ${nextDue} を追加）`,
+      completedAtLabel: (formatted) => `完了 ${formatted}`,
       reopenedToast: '未完了に戻しました',
       undo: '元に戻す',
     },
@@ -397,6 +416,7 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       moodLabel: '気分（任意）',
       dueLabel: '期限',
       priorityLabel: '優先度',
+      repeatLabel: '繰り返し',
       statusLabel: '状態',
       statusOpen: '未完了',
       statusDone: '完了',
@@ -577,7 +597,14 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       guestInlineNote: 'Saved temporarily in this browser (cleared if site data is wiped). You can sync to Google later.',
       dueDate: 'Due',
       priority: 'Priority',
+      repeat: 'Repeat',
       clearDate: 'Clear',
+    },
+    repeatLabels: {
+      none: 'None',
+      daily: 'Daily',
+      weekly: 'Weekly',
+      monthly: 'Monthly',
     },
     home: {
       todaysLog: 'Today’s log',
@@ -631,6 +658,8 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       convertToDiary: 'Move to Diary',
       convertedToDiary: 'Moved to Diary',
       completedToast: 'Marked as done',
+      completedRepeatToast: (nextDue) => `Done (next due ${nextDue} added)`,
+      completedAtLabel: (formatted) => `Done ${formatted}`,
       reopenedToast: 'Reopened task',
       undo: 'Undo',
     },
@@ -646,6 +675,7 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       moodLabel: 'Mood (optional)',
       dueLabel: 'Due date',
       priorityLabel: 'Priority',
+      repeatLabel: 'Repeat',
       statusLabel: 'Status',
       statusOpen: 'Open',
       statusDone: 'Done',

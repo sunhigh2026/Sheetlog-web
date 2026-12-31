@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { DueDateChip, PriorityChip } from '../components/TodoMetaChips'
+import { DueDateChip, PriorityChip, RepeatChip } from '../components/TodoMetaChips'
 import { TodoRow } from '../components/TodoRow'
 import { useI18n } from '../i18n/I18nContext'
-import type { TodoItem, TodoPriority, TodoSortKey } from '../types/sheetlog'
+import type { TodoItem, TodoPriority, TodoRepeat, TodoSortKey } from '../types/sheetlog'
 import { getNowDateTime, sortTodoItems } from '../utils/date'
 
 interface TodoViewProps {
@@ -13,6 +13,7 @@ interface TodoViewProps {
     createdAt: string
     priority?: TodoPriority | null
     dueDate?: string | null
+    repeat?: TodoRepeat | null
     tags: string[]
     content: string
   }) => Promise<void>
@@ -45,6 +46,7 @@ export function TodoView({
   const [quickText, setQuickText] = useState('')
   const [quickDue, setQuickDue] = useState<string | null>(null)
   const [quickPriority, setQuickPriority] = useState<TodoPriority | null>(null)
+  const [quickRepeat, setQuickRepeat] = useState<TodoRepeat | null>(null)
   const [adding, setAdding] = useState(false)
 
   const usedTags = useMemo(() => {
@@ -98,12 +100,14 @@ export function TodoView({
         createdAt: `${now.date} ${now.time}`,
         dueDate: quickDue,
         priority: quickPriority,
+        repeat: quickRepeat,
         tags: activeTag ? [activeTag] : [],
         content: trimmed,
       })
       setQuickText('')
       setQuickDue(null)
       setQuickPriority(null)
+      setQuickRepeat(null)
       setSegment('incomplete')
     } finally {
       setAdding(false)
@@ -145,6 +149,7 @@ export function TodoView({
         <div className="mt-2.5 space-y-2 border-t border-[#F0EEE7] pt-2.5">
           <DueDateChip value={quickDue} onChange={setQuickDue} today={today} />
           <PriorityChip value={quickPriority} onChange={setQuickPriority} />
+          <RepeatChip value={quickRepeat} onChange={setQuickRepeat} />
         </div>
       </form>
 

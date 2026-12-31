@@ -6,12 +6,13 @@ import {
   type ComposeMode,
   type MoodLevel,
   type TodoPriority,
+  type TodoRepeat,
 } from '../types/sheetlog'
 import { formatSlashDate, getNowDateTime } from '../utils/date'
 import { cleanTagName } from '../utils/tags'
 import { DateTimePopover } from './DateTimePopover'
 import { MoodIcon } from './MoodIcons'
-import { DueDateChip, PriorityChip } from './TodoMetaChips'
+import { DueDateChip, PriorityChip, RepeatChip } from './TodoMetaChips'
 
 interface ComposerCardProps {
   today: string
@@ -32,6 +33,7 @@ interface ComposerCardProps {
     createdAt: string
     priority?: TodoPriority | null
     dueDate?: string | null
+    repeat?: TodoRepeat | null
     tags: string[]
     content: string
   }) => Promise<void>
@@ -66,6 +68,7 @@ export function ComposerCard({
   // ToDo 1-tap optional fields (hidden in diary mode)
   const [priority, setPriority] = useState<TodoPriority | null>(null)
   const [dueDate, setDueDate] = useState<string | null>(null)
+  const [repeat, setRepeat] = useState<TodoRepeat | null>(null)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [justSavedLabel, setJustSavedLabel] = useState<string | null>(null)
@@ -252,6 +255,7 @@ export function ComposerCard({
           createdAt: `${effective.date} ${effective.time}`,
           priority,
           dueDate,
+          repeat,
           tags: selectedTags,
           content: trimmed,
         })
@@ -265,6 +269,7 @@ export function ComposerCard({
       if (mode === 'todo') {
         setPriority(null)
         setDueDate(null)
+        setRepeat(null)
       } else {
         setMood(null)
       }
@@ -597,11 +602,12 @@ export function ComposerCard({
           )}
         </div>
 
-        {/* ToDo mode: instant 1-tap Due Date & Priority rows */}
+        {/* ToDo mode: instant 1-tap Due Date, Priority, & Repeat rows */}
         {mode === 'todo' && (
           <div className="mt-3 space-y-2 border-t border-[#F0EEE7] pt-3">
             <DueDateChip value={dueDate} onChange={setDueDate} today={today} />
             <PriorityChip value={priority} onChange={setPriority} />
+            <RepeatChip value={repeat} onChange={setRepeat} />
           </div>
         )}
       </div>

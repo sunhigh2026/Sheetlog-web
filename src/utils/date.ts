@@ -70,6 +70,51 @@ export function addDays(dateStr: string, offsetDays: number): string {
 }
 
 /**
+ * Compute the next occurrence date (`YYYY-MM-DD`) for a repeating ToDo.
+ * Handles month-end clamping (e.g. Jan 31 -> Feb 28/29) and year boundaries (Dec 31 -> Jan 1/31).
+ */
+export function getNextRepeatDate(
+  baseDate: string,
+  repeat: 'daily' | 'weekly' | 'monthly',
+): string {
+  const { year, month, day } = parseDateParts(baseDate)
+  const normalizedBase = `${year}-${pad2(month)}-${pad2(day)}`
+  if (repeat === 'daily') {
+    return addDays(normalizedBase, 1)
+  }
+  if (repeat === 'weekly') {
+    return addDays(normalizedBase, 7)
+  }
+  // monthly: advance 1 calendar month, clamping day to the target month's last day
+  const targetYear = month === 12 ? year + 1 : year
+  const targetMonthIndex = month === 12 ? 0 : month // 0-based
+  const maxDay = getDaysInMonth(targetYear, targetMonthIndex)
+  const clampedDay = Math.min(day, maxDay)
+  return `${targetYear}-${pad2(targetMonthIndex + 1)}-${pad2(clampedDay)}`
+}
+
+/**
+ * Format a completion timestamp (`YYYY-MM-DD HH:mm` or `YYYY-MM-DD`) compactly for display.
+ * Shows year only when it differs from `today`'s year.
+ */
+export function formatCompletedAtShort(
+  completedAt: string | null | undefined,
+  today = getTodayDateString(),
+): string | null {
+  if (!completedAt) return null
+  const trimmed = completedAt.trim()
+  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}:\d{2}))?/)
+  if (!match) return null
+  const year = match[1]
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const time = match[4] ? match[4].padStart(5, '0') : ''
+  const currentYear = today.slice(0, 4)
+  const datePart = year !== currentYear ? `${year}/${month}/${day}` : `${month}/${day}`
+  return time ? `${datePart} ${time}` : datePart
+}
+
+/**
  * Upcoming Sunday (returns today if today is Sunday).
  */
 export function getWeekendDateString(today = getTodayDateString()): string {

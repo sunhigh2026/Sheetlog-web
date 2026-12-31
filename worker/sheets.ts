@@ -1158,12 +1158,17 @@ export async function pushBatchAndPull(
   for (const bucket of preparedBuckets) {
     const { spreadsheetId, sheetInfo, tabName, rows, changes: tabChanges, schemaLang } = bucket
 
-    if (rows.length === 0 || isRowEmpty(rows[0] ?? [])) {
+    const expectedHeaders = getTabHeaders(tabName, schemaLang)
+    const headerRow = rows[0] ?? []
+    const needsHeaderWrite =
+      rows.length === 0 ||
+      isRowEmpty(headerRow) ||
+      (tabName === TODO_SHEET_TITLE && headerRow.length < expectedHeaders.length)
+    if (needsHeaderWrite) {
       await writeTabHeaderRow(accessToken, spreadsheetId, tabName, schemaLang)
     }
 
-    const expectedHeaders = getTabHeaders(tabName, schemaLang)
-    const headerIndex = buildHeaderIndex(rows[0] ?? [], expectedHeaders)
+    const headerIndex = buildHeaderIndex(needsHeaderWrite ? [] : headerRow, expectedHeaders)
     const idFallbackCol = isDiaryTabName(tabName) ? DIARY_COL.ID : TODO_COL.ID
     const bodyFallbackCol = isDiaryTabName(tabName) ? DIARY_COL.BODY : TODO_COL.BODY
 

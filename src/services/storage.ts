@@ -6,8 +6,10 @@ import {
 } from '../../shared/sync'
 import {
   DEFAULT_TAGS,
+  normalizeCompletedAt,
   normalizeDueDate,
   normalizePriority,
+  normalizeRepeat,
   type DiaryEntry,
   type MoodLevel,
   type SyncStatus,
@@ -184,6 +186,8 @@ export function loadCachedTodos(): TodoItem[] {
         // Automatically migrate legacy must: true / 'Must' -> 'high'
         priority: normalizePriority(item.priority, item.must),
         dueDate: normalizeDueDate(item.dueDate),
+        completedAt: status === '完了' ? normalizeCompletedAt(item.completedAt) : null,
+        repeat: normalizeRepeat(item.repeat),
         tags: rawTags,
         content: String(item.content ?? ''),
         updatedAt: typeof item.updatedAt === 'string' && item.updatedAt ? item.updatedAt : nowIso,

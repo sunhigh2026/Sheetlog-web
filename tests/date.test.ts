@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { TodoItem } from '../src/types/sheetlog'
-import { formatTodoDueDate, parseDateParts, selectTodayTodos, sortTodoItems } from '../src/utils/date'
+import {
+  formatCompletedAtShort,
+  formatTodoDueDate,
+  getNextRepeatDate,
+  parseDateParts,
+  selectTodayTodos,
+  sortTodoItems,
+} from '../src/utils/date'
 
 function todo(partial: Partial<TodoItem> & { id: string }): TodoItem {
   return {
@@ -103,5 +110,19 @@ describe('date and todo helpers', () => {
     expect(parseDateParts('2026-13-01')).toEqual(expectedToday)
     expect(parseDateParts('2026-00-10')).toEqual(expectedToday)
     expect(parseDateParts('2026-05-32')).toEqual(expectedToday)
+  })
+
+  it('computes next repeat dates across month-end clamping and year boundaries', () => {
+    expect(getNextRepeatDate('2026-12-31', 'daily')).toBe('2027-01-01')
+    expect(getNextRepeatDate('2026-12-28', 'weekly')).toBe('2027-01-04')
+    expect(getNextRepeatDate('2026-12-31', 'monthly')).toBe('2027-01-31')
+    expect(getNextRepeatDate('2026-01-31', 'monthly')).toBe('2026-02-28')
+    expect(getNextRepeatDate('2028-01-31', 'monthly')).toBe('2028-02-29')
+  })
+
+  it('formats completion timestamps compactly', () => {
+    expect(formatCompletedAtShort('2026-12-31 09:05', '2026-12-31')).toBe('12/31 09:05')
+    expect(formatCompletedAtShort('2025-12-31 23:45', '2026-12-31')).toBe('2025/12/31 23:45')
+    expect(formatCompletedAtShort(null, '2026-12-31')).toBeNull()
   })
 })

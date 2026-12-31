@@ -1,19 +1,30 @@
 import {
   DIARY_SHEET_TITLE,
   TODO_SHEET_TITLE,
+  normalizeCompletedAt,
   normalizeDueDate,
   normalizePriority,
+  normalizeRepeat,
   priorityToJa,
   type MoodLevel,
   type SheetTabName,
   type SyncPriority,
   type SyncRecord,
   type SyncStatus,
+  type TodoRepeat,
   type TodoStatus,
 } from '../../shared/sync'
 
-export type { MoodLevel, SheetTabName, SyncRecord, SyncStatus, TodoStatus }
-export { DIARY_SHEET_TITLE, TODO_SHEET_TITLE, normalizeDueDate, normalizePriority, priorityToJa }
+export type { MoodLevel, SheetTabName, SyncRecord, SyncStatus, TodoRepeat, TodoStatus }
+export {
+  DIARY_SHEET_TITLE,
+  TODO_SHEET_TITLE,
+  normalizeCompletedAt,
+  normalizeDueDate,
+  normalizePriority,
+  normalizeRepeat,
+  priorityToJa,
+}
 
 export type TodoPriority = SyncPriority
 export type TodoSortKey = 'due' | 'priority' | 'created'
@@ -46,6 +57,8 @@ export interface TodoItem {
   status: TodoStatus
   priority?: TodoPriority | null
   dueDate?: string | null // YYYY-MM-DD or null
+  completedAt?: string | null // YYYY-MM-DD HH:mm or null
+  repeat?: TodoRepeat | null
   tags: string[]
   content: string
   updatedAt: string // ISO 8601

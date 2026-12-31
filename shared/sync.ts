@@ -6,6 +6,8 @@ export type SyncStatus = 'synced' | 'pending' | 'deleted'
 
 export type TodoStatus = '未完了' | '完了'
 
+export type TodoRepeat = 'daily' | 'weekly' | 'monthly'
+
 export type SyncPriority = 'high' | 'medium' | 'low'
 
 export const DIARY_SHEET_TITLE = '日記'
@@ -18,7 +20,27 @@ export type SheetTabName =
 
 export const DIARY_HEADERS = ['ID', '日時', '本文', 'タグ', '気分'] as const
 export const DIARY_HEADERS_EN = ['ID', 'DateTime', 'Body', 'Tags', 'Mood'] as const
-export const TODO_HEADERS = ['ID', '作成日時', '本文', 'タグ', '状態', '期限', '優先度'] as const
+export const TODO_HEADERS_LEGACY = ['ID', '作成日時', '本文', 'タグ', '状態', '期限', '優先度'] as const
+export const TODO_HEADERS = [
+  'ID',
+  '作成日時',
+  '本文',
+  'タグ',
+  '状態',
+  '期限',
+  '優先度',
+  '完了日時',
+  '繰り返し',
+] as const
+export const TODO_HEADERS_EN_LEGACY = [
+  'ID',
+  'CreatedAt',
+  'Body',
+  'Tags',
+  'Status',
+  'DueDate',
+  'Priority',
+] as const
 export const TODO_HEADERS_EN = [
   'ID',
   'CreatedAt',
@@ -27,6 +49,8 @@ export const TODO_HEADERS_EN = [
   'Status',
   'DueDate',
   'Priority',
+  'CompletedAt',
+  'Repeat',
 ] as const
 
 export const SHEET_PROTECTION_DESCRIPTION =
@@ -66,6 +90,8 @@ export const TODO_COL = {
   STATUS: TODO_HEADERS.indexOf('状態'),
   DUE_DATE: TODO_HEADERS.indexOf('期限'),
   PRIORITY: TODO_HEADERS.indexOf('優先度'),
+  COMPLETED_AT: TODO_HEADERS.indexOf('完了日時'),
+  REPEAT: TODO_HEADERS.indexOf('繰り返し'),
 } as const
 
 export function getTabHeaders(tabName: SheetTabName, lang: AppLang): readonly string[] {
@@ -88,6 +114,7 @@ export function getTabEndColumnLetter(tabName: SheetTabName): string {
 
 /**
  * Detect whether a sheet tab uses the Japanese (`ja`) or English (`en`) header schema.
+ * Accepts both legacy 7-column and extended 9-column ToDo headers for seamless migration.
  * Returns `null` when row 1 is non-empty and matches neither supported schema.
  */
 export function detectTabSchemaLang(
@@ -106,6 +133,8 @@ export function detectTabSchemaLang(
   }
   if (validateTabHeader(headerRow, TODO_HEADERS)) return 'ja'
   if (validateTabHeader(headerRow, TODO_HEADERS_EN)) return 'en'
+  if (validateTabHeader(headerRow, TODO_HEADERS_LEGACY)) return 'ja'
+  if (validateTabHeader(headerRow, TODO_HEADERS_EN_LEGACY)) return 'en'
   return null
 }
 
@@ -157,7 +186,7 @@ export function getCellByHeaders(
 /**
  * Unified record exchanged with Cloudflare Workers `/api/sync/*`.
  * - `日記` / `Diary` tab (A-E): ID / 日時(DateTime) / 本文(Body) / タグ(Tags) / 気分(Mood)
- * - `ToDo` tab (A-G): ID / 作成日時(CreatedAt) / 本文(Body) / タグ(Tags) / 状態(Status) / 期限(DueDate) / 優先度(Priority)
+ * - `ToDo` tab (A-I): ID / 作成日時(CreatedAt) / 本文(Body) / タグ(Tags) / 状態(Status) / 期限(DueDate) / 優先度(Priority) / 完了日時(CompletedAt) / 繰り返し(Repeat)
  */
 export interface SyncRecord {
   id: string
@@ -171,6 +200,8 @@ export interface SyncRecord {
   status?: TodoStatus
   dueDate?: string | null
   priority?: SyncPriority | null
+  completedAt?: string | null // YYYY-MM-DD HH:mm or null
+  repeat?: TodoRepeat | null
   updatedAt: string // ISO 8601
   syncStatus: SyncStatus
   sheetYear?: number
@@ -227,6 +258,43 @@ export function statusToSheetValue(status: TodoStatus | undefined, lang: AppLang
   const isDone = status === '完了'
   if (lang === 'en') return isDone ? 'Done' : 'Open'
   return isDone ? '完了' : '未完了'
+}
+
+export function repeatToSheetValue(
+  repeat: TodoRepeat | null | undefined,
+  lang: AppLang,
+): string {
+  if (repeat === 'daily') return lang === 'en' ? 'Daily' : '毎日'
+  if (repeat === 'weekly') return lang === 'en' ? 'Weekly' : '毎週'
+  if (repeat === 'monthly') return lang === 'en' ? 'Monthly' : '毎月'
+  return ''
+}
+
+/**
+ * Normalize repeat values from either JA or EN sheets (`毎日`/`Daily`, `毎週`/`Weekly`, `毎月`/`Monthly`).
+ * Returns `null` for empty or unrecognized values.
+ */
+export function normalizeRepeat(raw: unknown): TodoRepeat | null {
+  if (raw === null || raw === undefined) return null
+  const s = String(raw).trim().toLowerCase()
+  if (!s || s === 'なし' || s === 'none' || s === '-') return null
+  if (s === 'daily' || s === '毎日') return 'daily'
+  if (s === 'weekly' || s === '毎週') return 'weekly'
+  if (s === 'monthly' || s === '毎月') return 'monthly'
+  return null
+}
+
+/**
+ * Normalize optional completion timestamp into `YYYY-MM-DD HH:mm` (or `YYYY-MM-DD` when time omitted).
+ * Returns `null` for empty or unparseable values.
+ */
+export function normalizeCompletedAt(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null
+  const s = String(raw).trim()
+  if (!s) return null
+  const parsed = parseOptionalDateTime(s)
+  if (parsed.dateUnknown || !parsed.date) return null
+  return parsed.time ? `${parsed.date} ${parsed.time}` : parsed.date
 }
 
 /**
@@ -494,6 +562,8 @@ export function validateSyncRecord(raw: unknown): SyncRecord | null {
       status,
       dueDate: normalizeDueDate(r.dueDate),
       priority: normalizePriority(r.priority),
+      completedAt: status === '完了' ? normalizeCompletedAt(r.completedAt) : null,
+      repeat: normalizeRepeat(r.repeat),
       updatedAt: r.updatedAt,
       syncStatus: r.syncStatus,
       ...meta,
@@ -549,6 +619,9 @@ export function recordToRow(
     row[TODO_COL.STATUS] = statusToSheetValue(record.status, lang)
     row[TODO_COL.DUE_DATE] = record.dueDate ? record.dueDate : ''
     row[TODO_COL.PRIORITY] = priorityToSheetValue(record.priority, lang)
+    row[TODO_COL.COMPLETED_AT] =
+      record.status === '完了' && record.completedAt ? record.completedAt : ''
+    row[TODO_COL.REPEAT] = repeatToSheetValue(record.repeat, lang)
     return row
   }
 
@@ -631,6 +704,12 @@ export function todoFromRow(
   const priority = normalizePriority(
     getCellByHeaders(row, headerIndex, ['優先度', 'Priority'], TODO_COL.PRIORITY),
   )
+  const completedAt = normalizeCompletedAt(
+    getCellByHeaders(row, headerIndex, ['完了日時', 'CompletedAt'], TODO_COL.COMPLETED_AT),
+  )
+  const repeat = normalizeRepeat(
+    getCellByHeaders(row, headerIndex, ['繰り返し', 'Repeat'], TODO_COL.REPEAT),
+  )
 
   return {
     id: rawId || `row_${year}_todo_${rowNum}`,
@@ -643,6 +722,8 @@ export function todoFromRow(
     status,
     dueDate,
     priority,
+    completedAt: status === '完了' ? completedAt : null,
+    repeat,
     updatedAt: syncedAt,
     syncStatus: 'synced',
     sheetYear: year,

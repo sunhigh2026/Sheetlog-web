@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n/I18nContext'
-import { PRIORITY_OPTIONS, type TodoPriority } from '../types/sheetlog'
+import { PRIORITY_OPTIONS, type TodoPriority, type TodoRepeat } from '../types/sheetlog'
 import {
   addDays,
   DIAL_MONTH_OPTIONS,
@@ -331,6 +331,53 @@ export function PriorityChip({ value, onChange }: PriorityChipProps) {
               aria-hidden="true"
             />
             <span>{t.priorities[opt.value]}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+interface RepeatChipProps {
+  value: TodoRepeat | null | undefined
+  onChange: (next: TodoRepeat | null) => void
+}
+
+const REPEAT_OPTIONS: Array<{ value: TodoRepeat | null; key: 'none' | 'daily' | 'weekly' | 'monthly' }> = [
+  { value: null, key: 'none' },
+  { value: 'daily', key: 'daily' },
+  { value: 'weekly', key: 'weekly' },
+  { value: 'monthly', key: 'monthly' },
+]
+
+export function RepeatChip({ value, onChange }: RepeatChipProps) {
+  const { t } = useI18n()
+  const normalized = value ?? null
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label={t.edit.repeatLabel}
+    >
+      <span className="w-10 shrink-0 text-[11px] text-[#8A877F]">{t.composer.repeat}</span>
+      {REPEAT_OPTIONS.map((opt) => {
+        const active = normalized === opt.value
+        return (
+          <button
+            key={opt.key}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(opt.value)}
+            className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/30 ${
+              active
+                ? opt.value === null
+                  ? 'border-[#D5D2C9] bg-[#F4F2EC] font-medium text-[#5B5852]'
+                  : 'border-[#1D6F42]/45 bg-[#EFF6F1] font-medium text-[#1D6F42]'
+                : 'border-[#E6E3DA] bg-white text-[#78756E] hover:border-[#CFCBC1] hover:text-[#232220]'
+            }`}
+          >
+            {t.repeatLabels[opt.key]}
           </button>
         )
       })}

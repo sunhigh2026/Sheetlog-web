@@ -8,6 +8,7 @@ import type {
   MoodLevel,
   TodoItem,
   TodoPriority,
+  TodoRepeat,
 } from '../types/sheetlog'
 import {
   formatDisplayDate,
@@ -37,6 +38,7 @@ interface HomeViewProps {
     createdAt: string
     priority?: TodoPriority | null
     dueDate?: string | null
+    repeat?: TodoRepeat | null
     tags: string[]
     content: string
   }) => Promise<void>

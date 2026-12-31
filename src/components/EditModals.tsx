@@ -6,11 +6,12 @@ import {
   type MoodLevel,
   type TodoItem,
   type TodoPriority,
+  type TodoRepeat,
 } from '../types/sheetlog'
 import { formatSlashDate } from '../utils/date'
 import { DateTimePopover } from './DateTimePopover'
 import { MoodIcon } from './MoodIcons'
-import { DueDateChip, PriorityChip } from './TodoMetaChips'
+import { DueDateChip, PriorityChip, RepeatChip } from './TodoMetaChips'
 
 interface EditDiaryModalProps {
   entry: DiaryEntry
@@ -305,6 +306,7 @@ interface EditTodoModalProps {
     content: string
     priority: TodoPriority | null
     dueDate: string | null
+    repeat: TodoRepeat | null
     tags: string[]
   }) => Promise<void>
   onDelete: (id: string) => void
@@ -325,6 +327,7 @@ export function EditTodoModal({
   const [content, setContent] = useState(item.content)
   const [priority, setPriority] = useState<TodoPriority | null>(item.priority ?? null)
   const [dueDate, setDueDate] = useState<string | null>(item.dueDate ?? null)
+  const [repeat, setRepeat] = useState<TodoRepeat | null>(item.repeat ?? null)
   const [tags, setTags] = useState<string[]>(item.tags)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -352,6 +355,7 @@ export function EditTodoModal({
         content: content.trim(),
         priority,
         dueDate,
+        repeat,
         tags,
       })
       onClose()
@@ -369,6 +373,7 @@ export function EditTodoModal({
         content: content.trim() || item.content,
         priority,
         dueDate,
+        repeat,
         tags,
       })
       onClose()
@@ -413,6 +418,7 @@ export function EditTodoModal({
         <div className="mt-3 space-y-2">
           <DueDateChip value={dueDate} onChange={setDueDate} today={today} popoverDirection="up" />
           <PriorityChip value={priority} onChange={setPriority} />
+          <RepeatChip value={repeat} onChange={setRepeat} />
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">

@@ -430,7 +430,7 @@ describe('sheets parsing, schema guard, and manual rows', () => {
         return jsonRes({ replies: [] })
       }
       if (url.includes('/values/') && method === 'PUT') {
-        if (!url.includes(encodeURIComponent('!A1:G1'))) {
+        if (!url.includes(encodeURIComponent('!A1:I1'))) {
           appendBodies.push({
             url,
             body: JSON.parse(bodyStr ?? '{}') as { values?: unknown[][] },
@@ -776,6 +776,8 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       '未完了',
       '2026-12-31',
       '高',
+      '',
+      '',
     ])
 
     const todoHeaderIndex = buildHeaderIndex([...TODO_HEADERS], TODO_HEADERS)
@@ -790,6 +792,20 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       status: '未完了',
       dueDate: '2026-12-31',
       priority: 'high',
+      completedAt: null,
+      repeat: null,
+    })
+
+    // Legacy 7-column row remains safely readable without errors
+    const legacyRow = todoRow.slice(0, 7)
+    const legacyHeaderIndex = buildHeaderIndex(
+      ['ID', '作成日時', '本文', 'タグ', '状態', '期限', '優先度'],
+      TODO_HEADERS,
+    )
+    expect(todoFromRow(legacyRow, legacyHeaderIndex, 2026, 2, SYNCED_AT)).toMatchObject({
+      id: 'rt-todo-1',
+      completedAt: null,
+      repeat: null,
     })
   })
 

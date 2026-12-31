@@ -16,6 +16,7 @@ import { TermsPage } from './pages/TermsPage'
 import { useI18n } from './i18n/I18nContext'
 import type { DiaryEntry, TabId, TodoItem } from './types/sheetlog'
 import { cleanTagName } from './utils/tags'
+import { formatShortDate } from './utils/date'
 import { DiaryView } from './views/DiaryView'
 import { HomeView } from './views/HomeView'
 import { SettingsView } from './views/SettingsView'
@@ -88,10 +89,16 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
   const handleToggleTodoWithUndo = async (id: string) => {
     const result = await sheetLog.toggleTodoStatus(id)
     if (!result) return
-    showToast(result.nextStatus === '完了' ? t.todo.completedToast : t.todo.reopenedToast, {
+    const toastMessage =
+      result.nextStatus === '完了'
+        ? result.spawnedDueDate
+          ? t.todo.completedRepeatToast(formatShortDate(result.spawnedDueDate))
+          : t.todo.completedToast
+        : t.todo.reopenedToast
+    showToast(toastMessage, {
       label: t.todo.undo,
       onAction: () => {
-        void sheetLog.updateTodoItem(result.nextId, { status: result.previousStatus })
+        void sheetLog.toggleTodoStatus(result.nextId)
       },
     })
   }
