@@ -105,6 +105,15 @@ export interface AppTranslation {
     deleted: string
     undo: string
   }
+  onThisDay: {
+    title: string
+    lastMonth: string
+    lastYear: string
+    count: (n: number) => string
+    viewDay: string
+    showMore: (n: number) => string
+    collapse: string
+  }
   diary: {
     title: string
     count: (shown: number, total: number, filtered: boolean) => string
@@ -359,6 +368,15 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       savedTodo: 'ToDoを追加しました',
       deleted: '削除しました',
       undo: '元に戻す',
+    },
+    onThisDay: {
+      title: '過去の今日',
+      lastMonth: '先月の今日',
+      lastYear: '去年の今日',
+      count: (n) => `${n}件`,
+      viewDay: 'この日の日記を見る',
+      showMore: (n) => `他 ${n} 件を表示`,
+      collapse: '折りたたむ',
     },
     diary: {
       title: '日記',
@@ -617,6 +635,15 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       savedTodo: 'ToDo added',
       deleted: 'Deleted',
       undo: 'Undo',
+    },
+    onThisDay: {
+      title: 'On this day',
+      lastMonth: 'Last month',
+      lastYear: 'Last year',
+      count: (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
+      viewDay: 'View in Diary',
+      showMore: (n) => `Show ${n} more`,
+      collapse: 'Collapse',
     },
     diary: {
       title: 'Diary',

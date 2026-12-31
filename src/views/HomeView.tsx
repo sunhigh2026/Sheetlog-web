@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { ComposerCard } from '../components/ComposerCard'
 import { DiaryCard } from '../components/DiaryCard'
+import { OnThisDayCard } from '../components/OnThisDayCard'
 import { TodoRow } from '../components/TodoRow'
 import { useI18n } from '../i18n/I18nContext'
 import type {
@@ -49,6 +50,7 @@ interface HomeViewProps {
   onDeleteTodo: (id: string) => void
   onOpenTodoTab: () => void
   onOpenDiaryTab: () => void
+  onOpenDiaryDate: (date: string) => void
 }
 
 export function HomeView({
@@ -72,6 +74,7 @@ export function HomeView({
   onDeleteTodo,
   onOpenTodoTab,
   onOpenDiaryTab,
+  onOpenDiaryDate,
 }: HomeViewProps) {
   const { lang, t } = useI18n()
   const todayTodos = useMemo(() => selectTodayTodos(todos, today), [todos, today])
@@ -204,6 +207,12 @@ export function HomeView({
             </div>
           )}
         </section>
+
+        <OnThisDayCard
+          today={today}
+          diary={diary}
+          onOpenDate={onOpenDiaryDate}
+        />
       </div>
     </div>
   )

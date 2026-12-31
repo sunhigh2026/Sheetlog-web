@@ -4,6 +4,8 @@ import {
   formatCompletedAtShort,
   formatTodoDueDate,
   getNextRepeatDate,
+  getPreviousMonthSameDate,
+  getPreviousYearSameDate,
   parseDateParts,
   selectTodayTodos,
   sortTodoItems,
@@ -124,5 +126,20 @@ describe('date and todo helpers', () => {
     expect(formatCompletedAtShort('2026-12-31 09:05', '2026-12-31')).toBe('12/31 09:05')
     expect(formatCompletedAtShort('2025-12-31 23:45', '2026-12-31')).toBe('2025/12/31 23:45')
     expect(formatCompletedAtShort(null, '2026-12-31')).toBeNull()
+  })
+
+  it('computes On This Day dates safely across January, 31st, and leap days', () => {
+    expect(getPreviousMonthSameDate('2026-01-15')).toBe('2025-12-15')
+    expect(getPreviousMonthSameDate('2026-12-30')).toBe('2026-11-30')
+    expect(getPreviousMonthSameDate('2026-12-31')).toBeNull()
+    expect(getPreviousMonthSameDate('2026-03-31')).toBeNull()
+    expect(getPreviousMonthSameDate('2026-03-29')).toBeNull()
+    expect(getPreviousMonthSameDate('2024-03-29')).toBe('2024-02-29')
+    expect(getPreviousMonthSameDate('2026-05-31')).toBeNull()
+
+    expect(getPreviousYearSameDate('2026-12-31')).toBe('2025-12-31')
+    expect(getPreviousYearSameDate('2024-02-29')).toBeNull()
+    expect(getPreviousYearSameDate('2025-02-28')).toBe('2024-02-28')
+    expect(getPreviousYearSameDate('1970-01-01')).toBeNull()
   })
 })
