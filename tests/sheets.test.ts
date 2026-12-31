@@ -947,4 +947,98 @@ describe('sheets parsing, schema guard, and manual rows', () => {
       appendDimension: { sheetId: 7, dimension: 'ROWS', length: 100 },
     })
   })
+
+  it('ignores unlabelled H/I columns on legacy 7-column ToDo sheets and auto-backfills headers on first write', async () => {
+    const legacyHeader = ['ID', '作成日時', '本文', 'タグ', '状態', '期限', '優先度']
+    const strayHeaderIndex = buildHeaderIndex(legacyHeader, TODO_HEADERS)
+    const parsedLegacy = todoFromRow(
+      ['legacy-hi', '2026-12-20 09:00', '既存タスク', '', '完了', '', '', '2026-12-21 10:00', '毎日'],
+      strayHeaderIndex,
+      2026,
+      2,
+      SYNCED_AT,
+    )
+    expect(parsedLegacy).toMatchObject({
+      id: 'legacy-hi',
+      completedAt: null,
+      repeat: null,
+    })
+
+    const putCalls: Array<{ url: string; body: { values?: unknown[][] } }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const bodyStr = typeof init?.body === 'string' ? init.body : undefined
+
+      if (url.includes('/drive/v3/files') && method === 'GET') {
+        if (url.includes('application%2Fvnd.google-apps.folder')) {
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
+        }
+        return jsonRes({
+          files: [
+            { id: 'ss-2026', name: 'Logpia 2026' },
+            { id: 'ss-todo', name: 'Logpia ToDo' },
+          ],
+        })
+      }
+      if (url.includes('/ss-2026') && url.includes('fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [{ properties: { sheetId: 1, title: DIARY_SHEET_TITLE, gridProperties: { rowCount: 1000 } } }],
+        })
+      }
+      if (url.includes('/ss-todo') && url.includes('fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [{ properties: { sheetId: 2, title: TODO_SHEET_TITLE, gridProperties: { rowCount: 1000 } } }],
+        })
+      }
+      if (url.includes('/ss-2026/values/') && method === 'GET') {
+        return jsonRes({ values: [[...DIARY_HEADERS]] })
+      }
+      if (url.includes('/ss-todo/values/') && method === 'GET') {
+        return jsonRes({
+          values: [
+            legacyHeader,
+            ['old-1', '2026-12-01 09:00', '旧タスク', '仕事', '未完了', '', '中'],
+          ],
+        })
+      }
+      if (url.includes(':batchUpdate') && method === 'POST') {
+        return jsonRes({ replies: [] })
+      }
+      if (url.includes('/values/') && method === 'PUT') {
+        putCalls.push({
+          url,
+          body: JSON.parse(bodyStr ?? '{}') as { values?: unknown[][] },
+        })
+        return jsonRes({})
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    })
+
+    await pushBatchAndPull('tok', 2026, [
+      {
+        id: 'new-repeat-1',
+        type: 'todo',
+        date: '2026-12-31',
+        time: '08:00',
+        body: '朝のストレッチ',
+        tags: ['健康'],
+        status: '未完了',
+        dueDate: '2026-12-31',
+        priority: null,
+        completedAt: null,
+        repeat: 'daily',
+        updatedAt: SYNCED_AT,
+        syncStatus: 'pending',
+      },
+    ])
+
+    expect(putCalls.length).toBeGreaterThanOrEqual(2)
+    expect(putCalls[0].url).toContain(encodeURIComponent('!A1:I1'))
+    expect(putCalls[0].url).toContain('valueInputOption=RAW')
+    expect(putCalls[0].body.values?.[0]).toEqual([...TODO_HEADERS])
+    expect(putCalls[1].url).toContain(encodeURIComponent('!A3:I3'))
+    expect(putCalls[1].body.values?.[0]?.[0]).toBe('new-repeat-1')
+    expect(putCalls[1].body.values?.[0]?.[8]).toBe('毎日')
+  })
 })

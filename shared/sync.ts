@@ -704,12 +704,14 @@ export function todoFromRow(
   const priority = normalizePriority(
     getCellByHeaders(row, headerIndex, ['優先度', 'Priority'], TODO_COL.PRIORITY),
   )
-  const completedAt = normalizeCompletedAt(
-    getCellByHeaders(row, headerIndex, ['完了日時', 'CompletedAt'], TODO_COL.COMPLETED_AT),
-  )
-  const repeat = normalizeRepeat(
-    getCellByHeaders(row, headerIndex, ['繰り返し', 'Repeat'], TODO_COL.REPEAT),
-  )
+  const completedAtColIdx =
+    headerIndex.get('完了日時') ?? headerIndex.get('CompletedAt')
+  const repeatColIdx =
+    headerIndex.get('繰り返し') ?? headerIndex.get('Repeat')
+  const completedAt =
+    completedAtColIdx !== undefined ? normalizeCompletedAt(row[completedAtColIdx]) : null
+  const repeat =
+    repeatColIdx !== undefined ? normalizeRepeat(row[repeatColIdx]) : null
 
   return {
     id: rawId || `row_${year}_todo_${rowNum}`,

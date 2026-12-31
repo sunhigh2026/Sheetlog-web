@@ -353,6 +353,40 @@ const REPEAT_OPTIONS: Array<{ value: TodoRepeat | null; key: 'none' | 'daily' | 
 export function RepeatChip({ value, onChange }: RepeatChipProps) {
   const { t } = useI18n()
   const normalized = value ?? null
+  const [expanded, setExpanded] = useState(false)
+  const isOpen = expanded || normalized !== null
+
+  if (!isOpen) {
+    return (
+      <div className="flex items-center gap-1.5" role="group" aria-label={t.edit.repeatLabel}>
+        <span className="w-10 shrink-0 text-[11px] text-[#8A877F]">{t.composer.repeat}</span>
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          aria-expanded={false}
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-[#E6E3DA] bg-white px-2.5 text-[12px] leading-none text-[#78756E] transition-colors hover:border-[#CFCBC1] hover:text-[#232220] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/30"
+        >
+          <svg
+            width="11"
+            height="11"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M17 2l4 4-4 4" />
+            <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+            <path d="M7 22l-4-4 4-4" />
+            <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+          </svg>
+          <span>{t.repeatLabels.none}</span>
+        </button>
+      </div>
+    )
+  }
 
   return (
     <div
@@ -368,7 +402,12 @@ export function RepeatChip({ value, onChange }: RepeatChipProps) {
             key={opt.key}
             type="button"
             aria-pressed={active}
-            onClick={() => onChange(opt.value)}
+            onClick={() => {
+              onChange(opt.value)
+              if (opt.value === null) {
+                setExpanded(false)
+              }
+            }}
             className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/30 ${
               active
                 ? opt.value === null

@@ -856,29 +856,29 @@ export function useSheetLog() {
             repeatSpawnMapRef.current.set(nextId, spawnedTodo.id)
           }
 
-          setTodos((prev) => {
-            const updated = prev.map((t) => {
-              if (t.id !== id) return t
-              return {
-                ...t,
-                id: nextId,
-                status: '完了' as TodoStatus,
-                completedAt,
-                updatedAt: nowIso,
-                syncStatus: 'pending' as const,
-                sheetYear:
-                  t.sheetYear ??
-                  (t.createdAt ? getYearFromDateString(t.createdAt) : currentYearRef.current),
-                sheetTab: t.sheetTab ?? TODO_SHEET_TITLE,
-                missingSheetId: false,
-                originalBody: t.originalBody ?? (t.missingSheetId ? t.content : undefined),
-              }
-            })
-            if (spawnedTodo && !updated.some((t) => t.id === spawnedTodo!.id)) {
-              return [spawnedTodo, ...updated]
+          const updated = todosRef.current.map((t) => {
+            if (t.id !== id) return t
+            return {
+              ...t,
+              id: nextId,
+              status: '完了' as TodoStatus,
+              completedAt,
+              updatedAt: nowIso,
+              syncStatus: 'pending' as const,
+              sheetYear:
+                t.sheetYear ??
+                (t.createdAt ? getYearFromDateString(t.createdAt) : currentYearRef.current),
+              sheetTab: t.sheetTab ?? TODO_SHEET_TITLE,
+              missingSheetId: false,
+              originalBody: t.originalBody ?? (t.missingSheetId ? t.content : undefined),
             }
-            return updated
           })
+          const nextTodos =
+            spawnedTodo && !updated.some((t) => t.id === spawnedTodo!.id)
+              ? [spawnedTodo, ...updated]
+              : updated
+          todosRef.current = nextTodos
+          setTodos(nextTodos)
           scheduleDebouncedPush()
           trackEvent('todo_toggle')
           return {
@@ -896,38 +896,50 @@ export function useSheetLog() {
           repeatSpawnMapRef.current.delete(id)
         }
         const isConnected = Boolean(userRef.current)
-        setTodos((prev) => {
-          const mapped = prev.map((t) => {
-            if (t.id === id) {
-              return {
-                ...t,
-                id: nextId,
-                status: '未完了' as TodoStatus,
-                completedAt: null,
-                updatedAt: nowIso,
-                syncStatus: 'pending' as const,
-                sheetYear:
-                  t.sheetYear ??
-                  (t.createdAt ? getYearFromDateString(t.createdAt) : currentYearRef.current),
-                sheetTab: t.sheetTab ?? TODO_SHEET_TITLE,
-                missingSheetId: false,
-                originalBody: t.originalBody ?? (t.missingSheetId ? t.content : undefined),
-              }
+        const spawnedTarget = spawnedIdToRemove
+          ? todosRef.current.find((t) => t.id === spawnedIdToRemove)
+          : undefined
+        const shouldRemoveDirectly = Boolean(
+          spawnedTarget && (!isConnected || spawnedTarget.syncStatus === 'pending'),
+        )
+
+        const mapped = todosRef.current.map((t) => {
+          if (t.id === id) {
+            return {
+              ...t,
+              id: nextId,
+              status: '未完了' as TodoStatus,
+              completedAt: null,
+              updatedAt: nowIso,
+              syncStatus: 'pending' as const,
+              sheetYear:
+                t.sheetYear ??
+                (t.createdAt ? getYearFromDateString(t.createdAt) : currentYearRef.current),
+              sheetTab: t.sheetTab ?? TODO_SHEET_TITLE,
+              missingSheetId: false,
+              originalBody: t.originalBody ?? (t.missingSheetId ? t.content : undefined),
             }
-            if (spawnedIdToRemove && t.id === spawnedIdToRemove && isConnected) {
-              return {
-                ...t,
-                updatedAt: nowIso,
-                syncStatus: 'deleted' as const,
-              }
-            }
-            return t
-          })
-          if (spawnedIdToRemove && !isConnected) {
-            return mapped.filter((t) => t.id !== spawnedIdToRemove)
           }
-          return mapped
+          if (
+            spawnedIdToRemove &&
+            t.id === spawnedIdToRemove &&
+            !shouldRemoveDirectly &&
+            isConnected
+          ) {
+            return {
+              ...t,
+              updatedAt: nowIso,
+              syncStatus: 'deleted' as const,
+            }
+          }
+          return t
         })
+        const nextTodos =
+          spawnedIdToRemove && shouldRemoveDirectly
+            ? mapped.filter((t) => t.id !== spawnedIdToRemove)
+            : mapped
+        todosRef.current = nextTodos
+        setTodos(nextTodos)
         scheduleDebouncedPush()
         trackEvent('todo_toggle')
         return { nextId, previousStatus, nextStatus }
