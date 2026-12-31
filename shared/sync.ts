@@ -322,7 +322,8 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
 }
 
 /**
- * Strict row-1 schema validator: requires all expected columns to match name and order.
+ * Prefix-based row-1 schema validator: requires Web-managed leading columns to match name and order,
+ * while safely allowing unknown extension columns appended to the right (e.g. Android app columns).
  */
 export function validateTabHeader(headerRow: unknown[], expected: readonly string[]): boolean {
   if (headerRow.length < expected.length) return false

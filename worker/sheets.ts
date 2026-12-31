@@ -98,6 +98,11 @@ function folderViewUrl(folderId: string): string {
   return `https://drive.google.com/drive/folders/${folderId}`
 }
 
+/**
+ * Strictly limit read/update/append ranges to Web-managed columns (A-E for 日記/Diary, A-I for ToDo)
+ * so extra columns appended to the right (e.g. Android app PhotoURL/GPS/custom fields) are never
+ * misread, overwritten, or cleared by Web edits.
+ */
 function getTabReadRange(tabName: SheetTabName): string {
   const endCol = getTabEndColumnLetter(tabName)
   return `${quoteSheetTitle(tabName)}!A1:${endCol}`

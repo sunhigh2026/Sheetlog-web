@@ -6,6 +6,7 @@ import {
   TODO_HEADERS,
   TODO_SHEET_TITLE,
   buildHeaderIndex,
+  detectTabSchemaLang,
   diaryFromRow,
   normalizeDueDate,
   parseOptionalDateTime,
@@ -1040,5 +1041,200 @@ describe('sheets parsing, schema guard, and manual rows', () => {
     expect(putCalls[1].url).toContain(encodeURIComponent('!A3:I3'))
     expect(putCalls[1].body.values?.[0]?.[0]).toBe('new-repeat-1')
     expect(putCalls[1].body.values?.[0]?.[8]).toBe('毎日')
+  })
+
+  it('ignores 3 unknown right-hand extension columns in headers, reads, updates, and appends (forward compatibility)', async () => {
+    // Prefix match accepts 3 extra columns on the right (JA & EN)
+    const diaryWithExtras = [...DIARY_HEADERS, '写真', '天気', '歩数']
+    const diaryEnWithExtras = ['ID', 'DateTime', 'Body', 'Tags', 'Mood', 'PhotoURL', 'GPS', 'Steps']
+    const todoWithExtras = [...TODO_HEADERS, '写真URL', '位置情報', 'カスタム']
+    const todoEnWithExtras = [
+      'ID',
+      'CreatedAt',
+      'Body',
+      'Tags',
+      'Status',
+      'DueDate',
+      'Priority',
+      'CompletedAt',
+      'Repeat',
+      'PhotoURL',
+      'GPS',
+      'Custom',
+    ]
+
+    expect(detectTabSchemaLang(DIARY_SHEET_TITLE, diaryWithExtras)).toBe('ja')
+    expect(detectTabSchemaLang('Diary', diaryEnWithExtras)).toBe('en')
+    expect(detectTabSchemaLang(TODO_SHEET_TITLE, todoWithExtras)).toBe('ja')
+    expect(detectTabSchemaLang(TODO_SHEET_TITLE, todoEnWithExtras)).toBe('en')
+
+    // Reject column inserted inside required columns or renamed required column
+    expect(
+      detectTabSchemaLang(DIARY_SHEET_TITLE, ['ID', '日時', '写真', '本文', 'タグ', '気分']),
+    ).toBeNull()
+    expect(
+      detectTabSchemaLang(TODO_SHEET_TITLE, ['ID', '作成日時', '内容', 'タグ', '状態', '期限', '優先度', '完了日時', '繰り返し']),
+    ).toBeNull()
+
+    // Parsing ignores right-hand extra cell values without column drift
+    const parsedDiary = parseDiarySheetRows(
+      [
+        diaryWithExtras,
+        ['d-fw-1', '2026-12-30 09:00', '散歩した', '健康', '4', 'https://example.com/p.jpg', '35.68,139.76', '8200'],
+      ],
+      2026,
+      SYNCED_AT,
+    )
+    expect(parsedDiary[0]).toMatchObject({
+      id: 'd-fw-1',
+      body: '散歩した',
+      tags: ['健康'],
+      mood: 4,
+    })
+
+    const parsedTodo = parseTodoSheetRows(
+      [
+        todoWithExtras,
+        ['t-fw-1', '2026-12-30 10:00', '牛乳を買う', '買い物', '未完了', '2026-12-31', '中', '', '毎週', 'https://example.com/t.jpg', '35.68,139.76', 'extra'],
+      ],
+      2026,
+      SYNCED_AT,
+    )
+    expect(parsedTodo[0]).toMatchObject({
+      id: 't-fw-1',
+      body: '牛乳を買う',
+      status: '未完了',
+      dueDate: '2026-12-31',
+      priority: 'medium',
+      completedAt: null,
+      repeat: 'weekly',
+    })
+
+    // End-to-end pushBatchAndPull: verify read/update/append ranges strictly stop at E (Diary) and I (ToDo)
+    const getRanges: string[] = []
+    const batchUpdateBodies: Array<{
+      valueInputOption?: string
+      data?: Array<{ range: string; values: unknown[][] }>
+    }> = []
+    const putCalls: Array<{ url: string; body: { range?: string; values?: unknown[][] } }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const bodyStr = typeof init?.body === 'string' ? init.body : undefined
+
+      if (url.includes('/drive/v3/files') && method === 'GET') {
+        if (url.includes('application%2Fvnd.google-apps.folder')) {
+          return jsonRes({ files: [{ id: 'folder-1', name: 'Logpia' }] })
+        }
+        return jsonRes({
+          files: [
+            { id: 'ss-2026', name: 'Logpia 2026' },
+            { id: 'ss-todo', name: 'Logpia ToDo' },
+          ],
+        })
+      }
+      if (url.includes('/ss-2026') && url.includes('fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [{ properties: { sheetId: 1, title: DIARY_SHEET_TITLE, gridProperties: { rowCount: 1000 } } }],
+        })
+      }
+      if (url.includes('/ss-todo') && url.includes('fields=sheets.properties')) {
+        return jsonRes({
+          sheets: [{ properties: { sheetId: 2, title: TODO_SHEET_TITLE, gridProperties: { rowCount: 1000 } } }],
+        })
+      }
+      if (url.includes('/values/') && method === 'GET') {
+        getRanges.push(decodeURIComponent(url))
+        if (url.includes('/ss-todo/')) {
+          return jsonRes({
+            values: [
+              todoWithExtras,
+              ['t-fw-1', '2026-12-30 10:00', '牛乳を買う', '買い物', '未完了', '2026-12-31', '中', '', '毎週', 'https://example.com/t.jpg', '35.68,139.76', 'extra'],
+            ],
+          })
+        }
+        return jsonRes({
+          values: [
+            diaryWithExtras,
+            ['d-fw-1', '2026-12-30 09:00', '散歩した', '健康', '4', 'https://example.com/p.jpg', '35.68,139.76', '8200'],
+          ],
+        })
+      }
+      if (url.includes('/values:batchUpdate') && method === 'POST') {
+        batchUpdateBodies.push(JSON.parse(bodyStr ?? '{}'))
+        return jsonRes({})
+      }
+      if (url.includes(':batchUpdate') && method === 'POST') {
+        return jsonRes({ replies: [] })
+      }
+      if (url.includes('/values/') && method === 'PUT') {
+        putCalls.push({
+          url: decodeURIComponent(url),
+          body: JSON.parse(bodyStr ?? '{}'),
+        })
+        return jsonRes({})
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    })
+
+    await pushBatchAndPull('tok', 2026, [
+      {
+        id: 'd-fw-1',
+        type: 'diary',
+        date: '2026-12-30',
+        time: '09:00',
+        body: '散歩した（編集済み）',
+        tags: ['健康'],
+        mood: 5,
+        updatedAt: SYNCED_AT,
+        syncStatus: 'pending',
+      },
+      {
+        id: 'd-fw-new',
+        type: 'diary',
+        date: '2026-12-31',
+        time: '08:00',
+        body: '大晦日の朝',
+        tags: [],
+        mood: 4,
+        updatedAt: SYNCED_AT,
+        syncStatus: 'pending',
+      },
+      {
+        id: 't-fw-1',
+        type: 'todo',
+        date: '2026-12-30',
+        time: '10:00',
+        body: '牛乳を買う',
+        tags: ['買い物'],
+        status: '完了',
+        dueDate: '2026-12-31',
+        priority: 'medium',
+        completedAt: '2026-12-30 18:00',
+        repeat: 'weekly',
+        updatedAt: SYNCED_AT,
+        syncStatus: 'pending',
+      },
+    ])
+
+    // Reads stay strictly bounded to A1:E and A1:I
+    expect(getRanges.some((r) => r.includes("'日記'!A1:E"))).toBe(true)
+    expect(getRanges.some((r) => r.includes("'ToDo'!A1:I"))).toBe(true)
+
+    // Updates use RAW and strictly stop at E (Diary) and I (ToDo)
+    expect(batchUpdateBodies).toHaveLength(2)
+    expect(batchUpdateBodies[0].valueInputOption).toBe('RAW')
+    expect(batchUpdateBodies[0].data?.[0].range).toBe("'日記'!A2:E2")
+    expect(batchUpdateBodies[0].data?.[0].values[0]).toHaveLength(5)
+    expect(batchUpdateBodies[1].valueInputOption).toBe('RAW')
+    expect(batchUpdateBodies[1].data?.[0].range).toBe("'ToDo'!A2:I2")
+    expect(batchUpdateBodies[1].data?.[0].values[0]).toHaveLength(9)
+
+    // New appends use RAW and strictly stop at E (Diary)
+    expect(putCalls).toHaveLength(1)
+    expect(putCalls[0].url).toContain('valueInputOption=RAW')
+    expect(putCalls[0].url).toContain("'日記'!A3:E3")
+    expect(putCalls[0].body.values?.[0]).toHaveLength(5)
   })
 })
