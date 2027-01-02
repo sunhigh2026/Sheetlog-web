@@ -142,6 +142,17 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     setEditingTodo(null)
   }, [sheetLog])
 
+  const handleConsumeDiaryInitialDate = useCallback(() => {
+    setDiaryInitialDate(null)
+  }, [])
+
+  const handleRequestLoadYear = useCallback(
+    (y: number) => {
+      void sheetLog.loadYearIfConnected(y)
+    },
+    [sheetLog],
+  )
+
   if (!sheetLog.authChecked) {
     return (
       <div
@@ -346,11 +357,11 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             diary={sheetLog.diary}
             availableTags={sheetLog.allTags}
             initialDate={diaryInitialDate}
-            onConsumeInitialDate={() => setDiaryInitialDate(null)}
+            onConsumeInitialDate={handleConsumeDiaryInitialDate}
             onEditDiary={setEditingDiary}
             onDeleteDiary={handleDeleteDiary}
             onComposeForDate={handleComposeForDate}
-            onRequestLoadYear={(y) => void sheetLog.loadYearIfConnected(y)}
+            onRequestLoadYear={handleRequestLoadYear}
             onNotify={(text) => showToast(text)}
           />
         )}

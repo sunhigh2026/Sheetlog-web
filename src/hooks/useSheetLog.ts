@@ -346,10 +346,11 @@ export function useSheetLog() {
           userRef.current &&
           (typeof navigator === 'undefined' || navigator.onLine)
         ) {
+          const fetchEmail = userRef.current.email
           prevYearPrefetchedRef.current.add(prevYear)
           void pullYearFromServer(prevYear, false)
             .then((prevPayload) => {
-              if (!userRef.current) return
+              if (!userRef.current || userRef.current.email !== fetchEmail) return
               const { diary: remotePrevDiary } = splitSyncRecords(prevPayload.records)
               const pendingDiary = computeStillPendingIds(diaryRef.current, new Map())
               setDiary((prev) =>
@@ -358,7 +359,10 @@ export function useSheetLog() {
               loadedYearsRef.current.add(prevYear)
             })
             .catch(() => {
-              // Best-effort background read: never interrupt home screen or composer
+              // Allow retry on subsequent sync/online recovery if transient fetch fails
+              if (userRef.current?.email === fetchEmail) {
+                prevYearPrefetchedRef.current.delete(prevYear)
+              }
             })
         }
       }
@@ -524,8 +528,8 @@ export function useSheetLog() {
             setLastSyncedAt(null)
             setHasLegacyTabs(false)
             loadedYearsRef.current.clear()
-    availableYearsRef.current.clear()
-    prevYearPrefetchedRef.current.clear()
+            availableYearsRef.current.clear()
+            prevYearPrefetchedRef.current.clear()
           }
           if (me.user.email) {
             saveLastEmail(me.user.email)
