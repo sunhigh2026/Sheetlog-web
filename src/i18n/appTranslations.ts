@@ -107,12 +107,15 @@ export interface AppTranslation {
   }
   onThisDay: {
     title: string
+    buttonLabel: string
     lastMonth: string
     lastYear: string
     count: (n: number) => string
     viewDay: string
     showMore: (n: number) => string
     collapse: string
+    loading: string
+    emptyMessage: string
   }
   diary: {
     title: string
@@ -371,12 +374,15 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
     },
     onThisDay: {
       title: '過去の今日',
+      buttonLabel: '過去の今日',
       lastMonth: '先月の今日',
       lastYear: '去年の今日',
       count: (n) => `${n}件`,
       viewDay: 'この日の日記を見る',
       showMore: (n) => `他 ${n} 件を表示`,
       collapse: '折りたたむ',
+      loading: '過去の記録を読み込み中…',
+      emptyMessage: '先月・去年の今日の記録はまだありません。',
     },
     diary: {
       title: '日記',
@@ -638,12 +644,15 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
     },
     onThisDay: {
       title: 'On this day',
+      buttonLabel: 'On This Day',
       lastMonth: 'Last month',
       lastYear: 'Last year',
       count: (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
       viewDay: 'View in Diary',
       showMore: (n) => `Show ${n} more`,
       collapse: 'Collapse',
+      loading: 'Loading past entries…',
+      emptyMessage: 'No entries from last month or last year on this day yet.',
     },
     diary: {
       title: 'Diary',

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DiaryCalendarCard } from '../components/DiaryCalendarCard'
 import { DiaryCard } from '../components/DiaryCard'
 import { MoodIcon } from '../components/MoodIcons'
+import { OnThisDayModal } from '../components/OnThisDayModal'
 import { useI18n } from '../i18n/I18nContext'
 import { MOOD_LIST, type DiaryEntry, type MoodLevel } from '../types/sheetlog'
 import {
@@ -22,6 +23,7 @@ interface DiaryViewProps {
   onDeleteDiary: (id: string) => void
   onComposeForDate: (date: string) => void
   onRequestLoadYear: (year: number) => void
+  onRequestLoadOnThisDay?: () => Promise<void>
   onNotify: (text: string) => void
 }
 
@@ -55,6 +57,7 @@ export function DiaryView({
   onDeleteDiary,
   onComposeForDate,
   onRequestLoadYear,
+  onRequestLoadOnThisDay,
   onNotify,
 }: DiaryViewProps) {
   const { lang, t } = useI18n()
@@ -68,6 +71,29 @@ export function DiaryView({
   const [query, setQuery] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [activeMood, setActiveMood] = useState<MoodLevel | null>(null)
+  const [onThisDayOpen, setOnThisDayOpen] = useState(false)
+  const [onThisDayLoading, setOnThisDayLoading] = useState(false)
+
+  const handleOpenOnThisDay = () => {
+    setOnThisDayOpen(true)
+    if (onRequestLoadOnThisDay) {
+      setOnThisDayLoading(true)
+      void onRequestLoadOnThisDay().finally(() => {
+        setOnThisDayLoading(false)
+      })
+    }
+  }
+
+  const handleSelectOnThisDayDate = (date: string) => {
+    const targetYear = Number(date.slice(0, 4))
+    const targetMonth = Number(date.slice(5, 7)) - 1
+    if (Number.isInteger(targetYear) && Number.isInteger(targetMonth)) {
+      setViewYear(targetYear)
+      setViewMonth(targetMonth)
+      setSelectedDate(date)
+      onRequestLoadYear(targetYear)
+    }
+  }
 
   useEffect(() => {
     if (!initialDate) return
@@ -223,8 +249,31 @@ export function DiaryView({
             </span>
           </div>
 
-          {/* 1-tap AI reflection copy button + period menu */}
-          <div ref={copyMenuRef} className="relative inline-flex items-center">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={handleOpenOnThisDay}
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-[#E6E2D8] bg-white px-2.5 text-[11.5px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#1D6F42] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/30"
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              <span>{t.onThisDay.buttonLabel}</span>
+            </button>
+
+            {/* 1-tap AI reflection copy button + period menu */}
+            <div ref={copyMenuRef} className="relative inline-flex items-center">
             <div className="inline-flex overflow-hidden rounded-full border border-[#E6E3DA] bg-white">
               <button
                 type="button"
@@ -276,6 +325,7 @@ export function DiaryView({
                 </button>
               </div>
             )}
+          </div>
           </div>
         </div>
 
@@ -471,6 +521,15 @@ export function DiaryView({
           </div>
         )}
       </div>
+
+      <OnThisDayModal
+        open={onThisDayOpen}
+        loading={onThisDayLoading}
+        today={today}
+        diary={diary}
+        onSelectDate={handleSelectOnThisDayDate}
+        onClose={() => setOnThisDayOpen(false)}
+      />
     </div>
   )
 }
