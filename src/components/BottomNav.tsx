@@ -5,6 +5,7 @@ interface BottomNavProps {
   activeTab: TabId
   onSelectTab: (tab: TabId) => void
   incompleteTodoCount: number
+  hasUnreadChangelog?: boolean
   embedded?: boolean
 }
 
@@ -79,6 +80,7 @@ export function BottomNav({
   activeTab,
   onSelectTab,
   incompleteTodoCount,
+  hasUnreadChangelog = false,
   embedded = false,
 }: BottomNavProps) {
   const { lang, t } = useI18n()
@@ -119,6 +121,12 @@ export function BottomNav({
                   >
                     {incompleteTodoCount > 9 ? '9+' : incompleteTodoCount}
                   </span>
+                )}
+                {item.id === 'settings' && hasUnreadChangelog && (
+                  <span
+                    className="absolute -right-1 -top-0.5 h-[7px] w-[7px] rounded-full bg-[#1D6F42] ring-[1.5px] ring-[#F7F6F2]"
+                    aria-label={t.changelog.newBadge}
+                  />
                 )}
               </span>
               <span className={`text-[10px] leading-tight ${active ? 'font-medium' : 'font-normal'}`}>

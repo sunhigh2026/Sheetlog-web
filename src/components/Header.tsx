@@ -7,6 +7,7 @@ interface HeaderProps {
   activeTab: TabId
   onSelectTab: (tab: TabId) => void
   onSyncBadgeClick: () => void
+  hasUnreadChangelog?: boolean
 }
 
 function SyncBadge({
@@ -86,6 +87,7 @@ export function Header({
   activeTab,
   onSelectTab,
   onSyncBadgeClick,
+  hasUnreadChangelog = false,
 }: HeaderProps) {
   const { lang, t } = useI18n()
   const desktopTabs: Array<{ id: TabId; label: string }> = [
@@ -129,7 +131,15 @@ export function Header({
                     : 'text-[#8A877F] hover:text-[#232220]'
                 }`}
               >
-                <span>{tab.label}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{tab.label}</span>
+                  {tab.id === 'settings' && hasUnreadChangelog && (
+                    <span
+                      className="h-[6px] w-[6px] rounded-full bg-[#1D6F42]"
+                      aria-label={t.changelog.newBadge}
+                    />
+                  )}
+                </span>
                 {isActive && (
                   <span
                     className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#232220]"

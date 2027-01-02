@@ -30,6 +30,8 @@ interface SettingsViewProps {
   onSyncNow: (year?: number) => Promise<boolean>
   onClearError: () => void
   onNavigate: (route: AppRoute) => void
+  hasUnreadChangelog?: boolean
+  onOpenChangelog: () => void
 }
 
 function formatSyncTimestamp(iso: string | null, lang: 'ja' | 'en'): string {
@@ -107,6 +109,8 @@ export function SettingsView({
   onSyncNow,
   onClearError,
   onNavigate,
+  hasUnreadChangelog = false,
+  onOpenChangelog,
 }: SettingsViewProps) {
   const { lang, t } = useI18n()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
@@ -568,6 +572,31 @@ export function SettingsView({
           </li>
         </ul>
       </section>
+
+      {/* What's New / Changelog */}
+      <button
+        type="button"
+        onClick={onOpenChangelog}
+        className="paper-card flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[#FAF9F5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6F42]/30"
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[13.5px] font-medium text-[#232220]">
+              {t.changelog.menuLabel}
+            </span>
+            {hasUnreadChangelog && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE6DF] bg-[#EFF6F1] px-2 py-0.5 text-[10px] font-medium tracking-[0.04em] text-[#1D6F42]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1D6F42]" aria-hidden="true" />
+                {t.changelog.newBadge}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-[12px] text-[#8A877F]">{t.changelog.menuDesc}</p>
+        </div>
+        <span className="shrink-0 text-[13px] text-[#A5A29A]" aria-hidden="true">
+          →
+        </span>
+      </button>
 
       {/* Quiet X share link */}
       <div className="flex justify-center pt-1">
