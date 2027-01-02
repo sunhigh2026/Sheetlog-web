@@ -335,38 +335,6 @@ export function useSheetLog() {
       }
       lastAutoSyncAtRef.current = Date.now()
 
-      // Non-blocking, strictly read-only prefetch of previous year for the "On This Day" card.
-      // Never runs if Logpia (year - 1) does not exist in Drive (zero empty files created).
-      if (payload.year === currentYearRef.current) {
-        const prevYear = payload.year - 1
-        if (
-          availableYearsRef.current.has(prevYear) &&
-          !loadedYearsRef.current.has(prevYear) &&
-          !prevYearPrefetchedRef.current.has(prevYear) &&
-          userRef.current &&
-          (typeof navigator === 'undefined' || navigator.onLine)
-        ) {
-          const fetchEmail = userRef.current.email
-          prevYearPrefetchedRef.current.add(prevYear)
-          void pullYearFromServer(prevYear, false)
-            .then((prevPayload) => {
-              if (!userRef.current || userRef.current.email !== fetchEmail) return
-              const { diary: remotePrevDiary } = splitSyncRecords(prevPayload.records)
-              const pendingDiary = computeStillPendingIds(diaryRef.current, new Map())
-              setDiary((prev) =>
-                mergeYearDiary(prev, prevYear, remotePrevDiary, new Map(), pendingDiary),
-              )
-              loadedYearsRef.current.add(prevYear)
-            })
-            .catch(() => {
-              // Allow retry on subsequent sync/online recovery if transient fetch fails
-              if (userRef.current?.email === fetchEmail) {
-                prevYearPrefetchedRef.current.delete(prevYear)
-              }
-            })
-        }
-      }
-
       // If any item was edited mid-flight or left in another batch, queue a follow-up push
       if (stillPendingDiary.size > 0 || stillPendingTodos.size > 0) {
         queuedSyncRef.current = queuedSyncRef.current ?? { year: payload.year }
@@ -493,6 +461,37 @@ export function useSheetLog() {
     },
     [syncWithServer],
   )
+
+  /**
+   * On-demand, strictly read-only loader for the previous year's diary entries
+   * triggered only when the user opens "On This Day" in the Diary tab.
+   * Never creates empty Drive files and skips network calls when `Logpia (year - 1)` is absent.
+   */
+  const loadOnThisDayPrevYear = useCallback(async () => {
+    if (!userRef.current) return
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return
+    const prevYear = currentYearRef.current - 1
+    if (!availableYearsRef.current.has(prevYear)) return
+    if (loadedYearsRef.current.has(prevYear)) return
+    if (prevYearPrefetchedRef.current.has(prevYear)) return
+
+    const fetchEmail = userRef.current.email
+    prevYearPrefetchedRef.current.add(prevYear)
+    try {
+      const prevPayload = await pullYearFromServer(prevYear, false)
+      if (!userRef.current || userRef.current.email !== fetchEmail) return
+      const { diary: remotePrevDiary } = splitSyncRecords(prevPayload.records)
+      const pendingDiary = computeStillPendingIds(diaryRef.current, new Map())
+      setDiary((prev) =>
+        mergeYearDiary(prev, prevYear, remotePrevDiary, new Map(), pendingDiary),
+      )
+      loadedYearsRef.current.add(prevYear)
+    } catch {
+      if (userRef.current?.email === fetchEmail) {
+        prevYearPrefetchedRef.current.delete(prevYear)
+      }
+    }
+  }, [])
 
   // Initial auth check + URL callback cleanup + auto-merge local data on login
   useEffect(() => {
@@ -1273,6 +1272,7 @@ export function useSheetLog() {
     dismissFirstRecordTip,
     syncNow: (year?: number) => syncWithServer(year !== undefined ? { year } : undefined),
     loadYearIfConnected,
+    loadOnThisDayPrevYear,
     connectGoogle,
     disconnectGoogle,
     addDiaryEntry,

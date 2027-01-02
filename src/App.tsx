@@ -343,11 +343,6 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             onDeleteTodo={handleDeleteTodo}
             onOpenTodoTab={() => selectTab('todo')}
             onOpenDiaryTab={() => selectTab('diary')}
-            onOpenDiaryDate={(date) => {
-              setDiaryInitialDate(date)
-              selectTab('diary')
-              window.scrollTo({ top: 0, behavior: 'auto' })
-            }}
           />
         )}
 
@@ -362,6 +357,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             onDeleteDiary={handleDeleteDiary}
             onComposeForDate={handleComposeForDate}
             onRequestLoadYear={handleRequestLoadYear}
+            onRequestLoadOnThisDay={sheetLog.loadOnThisDayPrevYear}
             onNotify={(text) => showToast(text)}
           />
         )}
