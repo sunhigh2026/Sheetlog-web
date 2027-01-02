@@ -230,15 +230,7 @@
 
 > **アクティブ時の線色:** Level 1〜3 は `#232220`、Level 4 は `#5B7B6F`、Level 5 は各パス指定のカラー。非選択時は `#8A877F` 等。
 
-#### Level 1：つらい / Rough（雷雲）
-```xml
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#232220" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M6.5 14.5H17.5a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8.2 6.4 3.7 3.7 0 0 0 6.5 14.5Z" />
-  <path d="M12.4 14.5 10.6 18h2.5l-1.5 3.2" />
-</svg>
-```
-
-#### Level 2：いまいち / Low（雨雲）
+#### Level 1：つらい / Rough（雨）
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#232220" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
   <path d="M6.5 14.5H17.5a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8.2 6.4 3.7 3.7 0 0 0 6.5 14.5Z" />
@@ -248,10 +240,22 @@
 </svg>
 ```
 
-#### Level 3：ふつう / Okay（雲）
+#### Level 2：いまいち / Low（くもり）
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#232220" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
   <path d="M6.5 16.8H17.5a3.7 3.7 0 0 0 .55-7.36A5.2 5.2 0 0 0 8.1 8.1 3.9 3.9 0 0 0 6.5 16.8Z" />
+</svg>
+```
+
+#### Level 3：ふつう / Okay（晴れ時々くもり）
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#232220" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M13.85 7.45A3.2 3.2 0 0 1 19.2 9.8c0 1.05-.5 1.98-1.28 2.57" />
+  <path d="M16 3.6v1.3" />
+  <path d="m20.4 5.4-.95.95" />
+  <path d="M22.2 9.8h-1.3" />
+  <path d="m11.6 5.4.95.95" />
+  <path d="M5.6 18.2H14.8a3.2 3.2 0 0 0 .45-6.36 4.5 4.5 0 0 0-8.6-.95 3.6 3.6 0 0 0-1.05 7.31Z" />
 </svg>
 ```
 
