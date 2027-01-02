@@ -24,6 +24,7 @@ import {
   SparklesIcon,
 } from '../components/LpIcons'
 import { MoodIcon } from '../components/MoodIcons'
+import { ChangelogModal } from '../components/ChangelogModal'
 import { TodoRow } from '../components/TodoRow'
 import type { AppRoute } from '../hooks/usePathname'
 import { useI18n } from '../i18n/I18nContext'
@@ -469,6 +470,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     () =>
       hasLocalUserData() || loadGuestMode() || loadWasConnected() || hasAuthHintCookie(),
   )
+  const [changelogOpen, setChangelogOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -2404,7 +2406,14 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             </span>
             <span className="text-[#5D645E]">© {dates.year} Hidapia Studio</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <button
+              type="button"
+              onClick={() => setChangelogOpen(true)}
+              className="hover:text-[#1F2421] transition-colors cursor-pointer"
+            >
+              {t.changelog.lpLink}
+            </button>
             <button
               type="button"
               onClick={() => onNavigate('/privacy')}
@@ -2429,6 +2438,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           </div>
         </div>
       </footer>
+
+      <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
     </div>
   )
 }

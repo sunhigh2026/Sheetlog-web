@@ -214,6 +214,15 @@ export interface AppTranslation {
     termsLink: string
     lpLink: string
   }
+  changelog: {
+    title: string
+    subtitle: string
+    menuLabel: string
+    menuDesc: string
+    newBadge: string
+    latestBadge: string
+    lpLink: string
+  }
   pwa: {
     iosTitle: string
     iosNonSafariNote: string
@@ -485,6 +494,15 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       termsLink: '利用規約',
       lpLink: '紹介ページへ',
     },
+    changelog: {
+      title: 'お知らせ・更新履歴',
+      subtitle: 'Logpia の最近のアップデート',
+      menuLabel: 'お知らせ・更新履歴',
+      menuDesc: '新機能や改善点を確認できます',
+      newBadge: 'NEW',
+      latestBadge: '最新',
+      lpLink: '更新履歴',
+    },
     pwa: {
       iosTitle: 'ホーム画面に追加する手順',
       iosNonSafariNote: '右下のメニュー等から「Safariで開く」とホーム画面に追加できます。',
@@ -755,6 +773,15 @@ export const appTranslations: Record<'ja' | 'en', AppTranslation> = {
       privacyLink: 'Privacy',
       termsLink: 'Terms',
       lpLink: 'About Logpia',
+    },
+    changelog: {
+      title: 'What’s New',
+      subtitle: 'Recent updates to Logpia',
+      menuLabel: 'What’s New',
+      menuDesc: 'See recent features and improvements',
+      newBadge: 'NEW',
+      latestBadge: 'Latest',
+      lpLink: 'Changelog',
     },
     pwa: {
       iosTitle: 'Add to Home Screen',

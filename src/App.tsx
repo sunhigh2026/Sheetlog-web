@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
 import { BrandMark } from './components/BrandMark'
+import { ChangelogModal } from './components/ChangelogModal'
 import { EditDiaryModal, EditTodoModal } from './components/EditModals'
 import { Header } from './components/Header'
 import { LocalModeBanner } from './components/LocalModeBanner'
 import { FirstRecordBanner } from './components/PwaInstallGuide'
 import { Toast, type ToastMessage } from './components/Toast'
 import { WelcomeScreen } from './components/WelcomeScreen'
+import { markChangelogAsRead, resolveInitialUnreadChangelog } from './data/changelog'
 import { usePathname, type AppRoute } from './hooks/usePathname'
 import { usePwaInstall } from './hooks/usePwaInstall'
 import { useSheetLog } from './hooks/useSheetLog'
@@ -31,6 +33,16 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
   const [composerKey, setComposerKey] = useState(0)
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined)
   const [diaryInitialDate, setDiaryInitialDate] = useState<string | null>(null)
+  const [hasUnreadChangelog, setHasUnreadChangelog] = useState<boolean>(() =>
+    resolveInitialUnreadChangelog(),
+  )
+  const [changelogOpen, setChangelogOpen] = useState(false)
+
+  const handleOpenChangelog = useCallback(() => {
+    markChangelogAsRead()
+    setHasUnreadChangelog(false)
+    setChangelogOpen(true)
+  }, [])
 
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const toastTimerRef = useRef<number | null>(null)
@@ -196,6 +208,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
         activeTab={activeTab}
         onSelectTab={selectTab}
         onSyncBadgeClick={handleSyncBadgeClick}
+        hasUnreadChangelog={hasUnreadChangelog}
       />
 
       {!sheetLog.user && (
@@ -419,6 +432,8 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             onSyncNow={sheetLog.syncNow}
             onClearError={sheetLog.clearSyncError}
             onNavigate={onNavigate}
+            hasUnreadChangelog={hasUnreadChangelog}
+            onOpenChangelog={handleOpenChangelog}
           />
         )}
       </main>
@@ -427,6 +442,7 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
         activeTab={activeTab}
         onSelectTab={selectTab}
         incompleteTodoCount={incompleteTodoCount}
+        hasUnreadChangelog={hasUnreadChangelog}
       />
 
       {editingDiary && (
@@ -458,6 +474,8 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
           onClose={() => setEditingTodo(null)}
         />
       )}
+
+      <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
