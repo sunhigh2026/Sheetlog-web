@@ -18,7 +18,7 @@ import {
 } from '../types/sheetlog'
 import { generateUuid, getJapaneseWeekday, getYearFromDateString } from '../utils/date'
 
-const KEYS = {
+export const STORAGE_KEYS = {
   diary: 'logpia_diary_cache_v1',
   todo: 'logpia_todo_cache_v1',
   tags: 'logpia_tags_v1',
@@ -30,6 +30,8 @@ const KEYS = {
   guestMode: 'logpia_guest_mode',
   lastEmail: 'logpia_last_email_v1',
 } as const
+
+const KEYS = STORAGE_KEYS
 
 function safeReadJson<T>(key: string, fallback: T): T {
   try {

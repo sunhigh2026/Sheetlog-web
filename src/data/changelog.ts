@@ -1,3 +1,5 @@
+import { STORAGE_KEYS } from '../services/storage'
+
 export interface ChangelogEntry {
   id: string
   date: string // YYYY-MM-DD
@@ -91,10 +93,10 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
 export const CHANGELOG_STORAGE_KEY = 'logpia_last_read_changelog_id'
 
 const EXISTING_USER_KEYS = [
-  'logpia_diary_cache_v1',
-  'logpia_todo_cache_v1',
-  'logpia_was_connected_v1',
-  'logpia_guest_mode',
+  STORAGE_KEYS.diary,
+  STORAGE_KEYS.todo,
+  STORAGE_KEYS.wasConnected,
+  STORAGE_KEYS.guestMode,
 ] as const
 
 export function getLatestChangelogId(): string | null {

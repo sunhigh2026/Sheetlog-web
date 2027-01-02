@@ -17,8 +17,6 @@ interface DiaryViewProps {
   today: string
   diary: DiaryEntry[]
   availableTags: string[]
-  initialDate?: string | null
-  onConsumeInitialDate?: () => void
   onEditDiary: (entry: DiaryEntry) => void
   onDeleteDiary: (id: string) => void
   onComposeForDate: (date: string) => void
@@ -51,8 +49,6 @@ export function DiaryView({
   today,
   diary,
   availableTags,
-  initialDate,
-  onConsumeInitialDate,
   onEditDiary,
   onDeleteDiary,
   onComposeForDate,
@@ -61,13 +57,9 @@ export function DiaryView({
   onNotify,
 }: DiaryViewProps) {
   const { lang, t } = useI18n()
-  const [viewYear, setViewYear] = useState<number>(() =>
-    initialDate ? Number(initialDate.slice(0, 4)) : Number(today.slice(0, 4)),
-  )
-  const [viewMonth, setViewMonth] = useState<number>(() =>
-    initialDate ? Number(initialDate.slice(5, 7)) - 1 : Number(today.slice(5, 7)) - 1,
-  )
-  const [selectedDate, setSelectedDate] = useState<string | null>(() => initialDate ?? null)
+  const [viewYear, setViewYear] = useState<number>(() => Number(today.slice(0, 4)))
+  const [viewMonth, setViewMonth] = useState<number>(() => Number(today.slice(5, 7)) - 1)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [activeMood, setActiveMood] = useState<MoodLevel | null>(null)
@@ -94,19 +86,6 @@ export function DiaryView({
       onRequestLoadYear(targetYear)
     }
   }
-
-  useEffect(() => {
-    if (!initialDate) return
-    const targetYear = Number(initialDate.slice(0, 4))
-    const targetMonth = Number(initialDate.slice(5, 7)) - 1
-    if (Number.isInteger(targetYear) && Number.isInteger(targetMonth)) {
-      setViewYear(targetYear)
-      setViewMonth(targetMonth)
-      setSelectedDate(initialDate)
-      onRequestLoadYear(targetYear)
-    }
-    onConsumeInitialDate?.()
-  }, [initialDate, onConsumeInitialDate, onRequestLoadYear])
 
   const [copyMenuOpen, setCopyMenuOpen] = useState(false)
   const copyMenuRef = useRef<HTMLDivElement | null>(null)
@@ -274,58 +253,58 @@ export function DiaryView({
 
             {/* 1-tap AI reflection copy button + period menu */}
             <div ref={copyMenuRef} className="relative inline-flex items-center">
-            <div className="inline-flex overflow-hidden rounded-full border border-[#E6E3DA] bg-white">
-              <button
-                type="button"
-                onClick={() => handleCopyScope('filtered')}
-                className="inline-flex h-7 items-center gap-1 px-2.5 text-[11.5px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
-                title={t.diary.aiCopyTitle}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="11" height="11" rx="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                <span>{t.diary.aiCopy}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCopyMenuOpen((v) => !v)}
-                aria-label={t.diary.copyScopeAria}
-                aria-expanded={copyMenuOpen}
-                className="flex h-7 w-6 items-center justify-center border-l border-[#EFECE4] text-[#8A877F] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </button>
-            </div>
-
-            {copyMenuOpen && (
-              <div className="popover-enter absolute right-0 top-full z-30 mt-1.5 w-[168px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_8px_24px_rgba(35,34,32,0.1)]">
+              <div className="inline-flex overflow-hidden rounded-full border border-[#E6E3DA] bg-white">
                 <button
                   type="button"
                   onClick={() => handleCopyScope('filtered')}
-                  className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                  className="inline-flex h-7 items-center gap-1 px-2.5 text-[11.5px] text-[#5B5852] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
+                  title={t.diary.aiCopyTitle}
                 >
-                  {t.diary.copyFiltered}
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>{t.diary.aiCopy}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleCopyScope('week')}
-                  className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                  onClick={() => setCopyMenuOpen((v) => !v)}
+                  aria-label={t.diary.copyScopeAria}
+                  aria-expanded={copyMenuOpen}
+                  className="flex h-7 w-6 items-center justify-center border-l border-[#EFECE4] text-[#8A877F] transition-colors hover:bg-[#FAF9F5] hover:text-[#232220]"
                 >
-                  {t.diary.copyWeek}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCopyScope('month')}
-                  className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
-                >
-                  {t.diary.copyMonth(monthShortLabel)}
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
                 </button>
               </div>
-            )}
-          </div>
+
+              {copyMenuOpen && (
+                <div className="popover-enter absolute right-0 top-full z-30 mt-1.5 w-[168px] rounded-xl border border-[#E6E3DA] bg-white py-1 shadow-[0_8px_24px_rgba(35,34,32,0.1)]">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyScope('filtered')}
+                    className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                  >
+                    {t.diary.copyFiltered}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyScope('week')}
+                    className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                  >
+                    {t.diary.copyWeek}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyScope('month')}
+                    className="flex w-full px-3 py-1.5 text-left text-[12.5px] text-[#232220] hover:bg-[#FAF9F5]"
+                  >
+                    {t.diary.copyMonth(monthShortLabel)}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

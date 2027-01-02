@@ -32,7 +32,6 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
 
   const [composerKey, setComposerKey] = useState(0)
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined)
-  const [diaryInitialDate, setDiaryInitialDate] = useState<string | null>(null)
   const [hasUnreadChangelog, setHasUnreadChangelog] = useState<boolean>(() =>
     resolveInitialUnreadChangelog(),
   )
@@ -153,10 +152,6 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
     setEditingDiary(null)
     setEditingTodo(null)
   }, [sheetLog])
-
-  const handleConsumeDiaryInitialDate = useCallback(() => {
-    setDiaryInitialDate(null)
-  }, [])
 
   const handleRequestLoadYear = useCallback(
     (y: number) => {
@@ -364,8 +359,6 @@ function SheetLogApp({ onNavigate }: { onNavigate: (route: AppRoute) => void }) 
             today={sheetLog.today}
             diary={sheetLog.diary}
             availableTags={sheetLog.allTags}
-            initialDate={diaryInitialDate}
-            onConsumeInitialDate={handleConsumeDiaryInitialDate}
             onEditDiary={setEditingDiary}
             onDeleteDiary={handleDeleteDiary}
             onComposeForDate={handleComposeForDate}
